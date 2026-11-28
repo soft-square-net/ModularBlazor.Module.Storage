@@ -10,7 +10,10 @@ public sealed record DownloadTicket(string TenantId, string BlobKey, string File
 /// </summary>
 public interface IDownloadTickets
 {
-    /// <summary>The absolute URL of the module's anonymous download endpoint for this ticket.</summary>
+    /// <summary>
+    /// The absolute URL of the module's anonymous download endpoint for this ticket: under
+    /// <see cref="StorageOptions.PublicBaseUrl"/> when it is set, else on the host of the request.
+    /// </summary>
     Uri Link(DownloadTicket ticket, TimeSpan lifetime);
 
     /// <summary>
