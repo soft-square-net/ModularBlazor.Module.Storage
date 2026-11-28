@@ -92,7 +92,10 @@ public static class ShareEndpoints
                     if (!link.IsSuccess) return link.ToProblem();
                     // Shorter than the link's lifetime, so a cached redirect never points at an expired link.
                     http.Response.Headers.CacheControl = "public, max-age=60";
-                    return TypedResults.Redirect(link.Value.Url.ToString());
+                    // The module's own link is a path, resolved by the client against the address it used (the gateway's);
+                    // a presigned link is sent as it was escaped (ToString() would unescape it).
+                    var url = link.Value.Url;
+                    return TypedResults.Redirect(url.IsAbsoluteUri ? url.AbsoluteUri : url.OriginalString);
                 }))
             .AllowAnonymous()
             .TenantOptional()

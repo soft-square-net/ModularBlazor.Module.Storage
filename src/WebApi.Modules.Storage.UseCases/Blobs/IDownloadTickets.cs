@@ -13,6 +13,12 @@ public interface IDownloadTickets
     /// <summary>The absolute URL of the module's anonymous download endpoint for this ticket.</summary>
     Uri Link(DownloadTicket ticket, TimeSpan lifetime);
 
+    /// <summary>
+    /// The same link as a path only (a relative URI, <c>/api/storage/links/{token}</c>), for a redirect: the client resolves
+    /// it against the address it asked, so it never names the host this replica saw (behind a gateway, an internal one).
+    /// </summary>
+    Uri LinkPath(DownloadTicket ticket, TimeSpan lifetime);
+
     /// <summary>The ticket, or null when the token is forged or expired.</summary>
     DownloadTicket? Unprotect(string token);
 }

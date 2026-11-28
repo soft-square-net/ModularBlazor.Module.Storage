@@ -171,6 +171,26 @@ public class SharingHandlers
         (await open.Handle(new OpenPublicFileQuery(_file.Id), Ct)).IsSuccess.ShouldBeTrue();
         (await open.Handle(new OpenPublicFileQuery(_reports.Id), Ct)).Status.ShouldBe(ResultStatus.NotFound); // folders are not served
     }
+
+    [Fact]
+    public async Task APublicFileTheModuleServesRedirectsToAPathAndALinkHandedOutStaysAbsolute()
+    {
+        // The local disk has no presigned URLs: the module signs the link itself.
+        _f.Blobs.GetDownloadUrlAsync(default!, default!, default!, default, default, default).ReturnsForAnyArgs((Uri?)null);
+        _tickets.LinkPath(default!, default).ReturnsForAnyArgs(new Uri("/api/storage/links/signed", UriKind.Relative));
+        _tickets.Link(default!, default).ReturnsForAnyArgs(new Uri("https://api.example.test/api/storage/links/signed"));
+        await new SetPublicHandler(_f.Store, _f.Access, _f.Caller, Sharer(_f)).Handle(new SetPublicCommand(_reports.Id, true), Ct);
+
+        var shown = await new OpenPublicFileHandler(_f.Store, _f.Stores, _tickets, _f.Tenant, _f.Clock, _options)
+            .Handle(new OpenPublicFileQuery(_file.Id), Ct);
+        shown.Value.Url.OriginalString.ShouldBe("/api/storage/links/signed");
+
+        var link = (await new CreateShareLinkHandler(_f.Store, _f.Access, _f.Caller)
+            .Handle(new CreateShareLinkCommand(_reports.Id, null, null, null), Ct)).Value;
+        var shared = await new OpenSharedFileHandler(_f.Store, _f.Stores, _tickets, _f.Tenant, _f.Clock, _options)
+            .Handle(new OpenSharedFileQuery(link.Token, null, _file.Id, false), Ct);
+        shared.Value.Url.IsAbsoluteUri.ShouldBeTrue(); // clients of the JSON links expect a whole URL
+    }
 }
 
 public class ShareLinkRules
