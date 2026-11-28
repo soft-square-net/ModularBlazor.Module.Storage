@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using soft.square.net.WebApi.Contracts.Tenancy;
+using soft.square.net.WebApi.Modules.Storage.UseCases;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Sharing;
@@ -18,9 +19,10 @@ namespace soft.square.net.WebApi.Modules.Storage.WebTests;
 
 /// <summary>
 /// The <c>Location</c> of <c>GET /public/{tenant}/{fileId}/{name}</c> behind a gateway, which calls the replica by an
-/// internal name: the route, the real <see cref="DownloadTickets"/> and a substituted use case.
+/// internal name, and the links the same tickets put in JSON: the route, the real <see cref="DownloadTickets"/> and a
+/// substituted use case.
 /// </summary>
-public sealed class PublicFileRedirect : IAsyncDisposable
+public sealed class DownloadLinkAddresses : IAsyncDisposable
 {
     private const string Internal = "pool-1.internal:8080";
     private static readonly DownloadTicket Ticket = new("acme", "t/acme/2026/11/blob", "صورة اختبار.png", "image/png", true);
@@ -35,12 +37,13 @@ public sealed class PublicFileRedirect : IAsyncDisposable
     /// The module's routes under /api/storage, as the host maps them, asked by the internal host name; the use case
     /// answers with <paramref name="link"/>.
     /// </summary>
-    private async Task<HttpResponseMessage> OpenAsync(Func<IDownloadTickets, Uri> link, string pathBase = "")
+    private async Task<HttpResponseMessage> OpenAsync(Func<IDownloadTickets, Uri> link, string pathBase = "", string? publicBaseUrl = null)
     {
         _tenants.Find("acme").Returns(new TenantInfo("acme", "Acme", TenantStatus.Active, [], "", ""));
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddHttpContextAccessor();
+        builder.Services.Configure<StorageOptions>(o => o.PublicBaseUrl = publicBaseUrl);
         builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.AddSingleton<IDownloadTickets, DownloadTickets>();
         builder.Services.AddSingleton(_tenants);
@@ -96,14 +99,75 @@ public sealed class PublicFileRedirect : IAsyncDisposable
         response.Headers.GetValues("Location").ShouldBe([Presigned]);
     }
 
-    [Fact]
-    public async Task ALinkHandedOutInJsonStillNamesTheHostOfTheRequest()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task WithoutAPublicBaseUrlALinkHandedOutInJsonNamesTheHostOfTheRequest(string? publicBaseUrl)
     {
         Uri? handedOut = null;
 
-        await OpenAsync(t => handedOut = t.Link(Ticket, TimeSpan.FromMinutes(10)));
+        await OpenAsync(t => handedOut = t.Link(Ticket, TimeSpan.FromMinutes(10)), "/platform", publicBaseUrl);
 
-        handedOut.ShouldNotBeNull().Authority.ShouldBe(Internal);
+        handedOut.ShouldNotBeNull().GetLeftPart(UriPartial.Authority).ShouldBe($"http://{Internal}");
+        handedOut.AbsolutePath.ShouldStartWith("/platform/api/storage/links/");
+    }
+
+    [Theory]
+    [InlineData("https://news.example.test", "", "https://news.example.test/api/storage/links/")]
+    [InlineData(" https://news.example.test/ ", "", "https://news.example.test/api/storage/links/")]
+    [InlineData("http://localhost:8280", "", "http://localhost:8280/api/storage/links/")]
+    // The address stands for everything in front of /api/storage: its prefix is kept, and the replica's PathBase is not added.
+    [InlineData("https://example.test/platform/", "", "https://example.test/platform/api/storage/links/")]
+    [InlineData("https://example.test/platform", "/platform", "https://example.test/platform/api/storage/links/")]
+    [InlineData("https://news.example.test", "/internal", "https://news.example.test/api/storage/links/")]
+    [InlineData("https://{tenant}.example.test", "", "https://acme.example.test/api/storage/links/")]
+    [InlineData("https://example.test/t/{Tenant}", "", "https://example.test/t/acme/api/storage/links/")]
+    public async Task WithAPublicBaseUrlALinkHandedOutInJsonIsUnderIt(string publicBaseUrl, string pathBase, string expected)
+    {
+        Uri? handedOut = null;
+
+        await OpenAsync(t => handedOut = t.Link(Ticket, TimeSpan.FromMinutes(10)), pathBase, publicBaseUrl);
+
+        var link = handedOut.ShouldNotBeNull();
+        link.IsAbsoluteUri.ShouldBeTrue();
+        link.OriginalString.ShouldStartWith(expected);
+        var token = link.OriginalString[expected.Length..];
+        token.ShouldNotContain("/");
+        _app!.Services.GetRequiredService<IDownloadTickets>().Unprotect(token).ShouldBe(Ticket);
+    }
+
+    [Theory]
+    [InlineData("news.example.test")]
+    [InlineData("/platform")]
+    [InlineData("ftp://news.example.test")]
+    [InlineData("https://news.example.test/?a=1")]
+    [InlineData("https://news.example.test/#files")]
+    [InlineData("https://user:secret@news.example.test")]
+    [InlineData("https://{host}.example.test")]
+    [InlineData("https://example.test/{tennant}")]
+    public async Task AnUnusablePublicBaseUrlFailsNamingTheSetting(string publicBaseUrl)
+    {
+        InvalidOperationException? failure = null;
+
+        await OpenAsync(t =>
+        {
+            failure = Should.Throw<InvalidOperationException>(() => t.Link(Ticket, TimeSpan.FromMinutes(10)));
+            return t.LinkPath(Ticket, TimeSpan.FromMinutes(10));
+        }, publicBaseUrl: publicBaseUrl);
+
+        failure.ShouldNotBeNull().Message.ShouldContain("Storage:PublicBaseUrl");
+    }
+
+    [Theory]
+    [InlineData("https://news.example.test/prefix")]
+    [InlineData("not an address")]
+    public async Task ThePublicRedirectStaysAPathWhateverThePublicBaseUrl(string publicBaseUrl)
+    {
+        var response = await OpenAsync(t => t.LinkPath(Ticket, TimeSpan.FromMinutes(10)), publicBaseUrl: publicBaseUrl);
+
+        ((int)response.StatusCode).ShouldBe(302);
+        response.Headers.Location.ShouldNotBeNull().OriginalString.ShouldStartWith("/api/storage/links/");
     }
 
     public async ValueTask DisposeAsync()

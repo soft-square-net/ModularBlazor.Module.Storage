@@ -18,6 +18,18 @@ public sealed class StorageOptions
     /// <summary>How long a download link (presigned or signed by the module) works.</summary>
     public TimeSpan DownloadLinkLifetime { get; set; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>What <see cref="PublicBaseUrl"/> replaces with the id of the link's tenant.</summary>
+    public const string TenantPlaceholder = "{tenant}";
+
+    /// <summary>
+    /// The address clients reach the platform's API at (the gateway's), e.g. <c>https://api.example.com</c>, used for the
+    /// download links the module signs itself (the local disk) and hands out as absolute URLs: it stands for everything
+    /// in front of <c>/api/storage</c>, so it may carry a path prefix. <see cref="TenantPlaceholder"/> becomes the tenant's
+    /// id, for tenants addressed by host name (a link opened on another tenant's host is refused). Empty: the links name
+    /// the host of the request, which behind a gateway can be an internal one. Presigned (S3) links never use it.
+    /// </summary>
+    public string? PublicBaseUrl { get; set; }
+
     /// <summary>Days an item stays in the recycle bin before the sweeper removes it for good (0: until the bin is emptied).</summary>
     public int RecycleBinDays { get; set; } = 30;
 

@@ -144,6 +144,7 @@ written to the module catalog, so keys and secrets belong there):
 | `Storage:ThumbnailSize`, `Storage:ThumbnailMaxBytes` | The thumbnails' longest side (default 320) and the largest image given one (default 50 MiB) |
 | `Storage:ClamAV:Host`, `:Port`, `:Timeout` | clamd (empty host: no scanning; port 3310; timeout per file `00:02:00`). Set clamd's `StreamMaxLength` to at least `Storage:MaxFileSize`, or big files are reported as errors and wait |
 | `Storage:SweepInterval` | How often every active tenant is swept (default `01:00:00`, the first a minute after the module loads; `00:00:00` turns it off). Every replica sweeps; a sweep is safe to run twice |
+| `Storage:PublicBaseUrl` | The address clients reach the platform's API at, e.g. `https://api.example.com`. Set it when a gateway or proxy is in front and files are on the local disk (see "Download links behind a gateway"). Empty (default): links name the host of the request |
 | `Storage:Local:Root` | The local disk (default `%LocalAppData%/ModularBlazor/storage`); every replica must see the same folder |
 | `Storage:Connections:{name}:Kind` | `S3` (default) or `Local` |
 | `...:ServiceUrl`, `...:Region` | S3: the endpoint (empty for Amazon S3) and the region (default `us-east-1`) |
@@ -170,6 +171,27 @@ Modules__Settings__storage__Storage__Tenants__acme__Quota=10737418240
 ```
 
 Removing a connection that blobs were written to makes those files unreadable (the error names the connection).
+
+### Download links behind a gateway
+
+On the local disk the module signs its own download links. Those handed out in JSON (`GET /items/{id}/link`, a share
+link's file link and `thumbnailUrl` in listings) are absolute. Without `Storage:PublicBaseUrl` they name the host the
+replica was called by, which behind a gateway such as YARP is the pool's internal one, so set it to the gateway's public
+address:
+
+```bash
+Modules__Settings__storage__Storage__PublicBaseUrl=https://api.example.com
+```
+
+- It stands for everything in front of `/api/storage`, so it can carry a path prefix
+  (`https://example.com/platform`); the replica's own `PathBase` is not added to it.
+- `{tenant}` becomes the tenant's id: `https://{tenant}.api.example.com`. When tenants are addressed by host name, use
+  it, or an address whose host names no tenant: a link opened on another tenant's host answers 404.
+- It must be an absolute `http` or `https` address without a query, fragment or user name. With any other value,
+  requests that make an absolute local-disk link fail, and the log names the setting.
+- It changes only what links say. No forwarded header is read for it, and who may read a file is the same.
+- It does not apply to presigned S3 links (a connection has its own `PublicUrl`), nor to the redirect of
+  `/public/...`, which stays a path.
 
 ## Pickers for other modules
 

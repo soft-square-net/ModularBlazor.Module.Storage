@@ -27,6 +27,7 @@ public sealed class StorageModule : IRuntimeModule
             ["Storage:MaxCopyItems"] = "10000",
             ["Storage:RecycleBinDays"] = "30",
             ["Storage:SweepInterval"] = "01:00:00",
+            ["Storage:PublicBaseUrl"] = "",
             ["Storage:Local:Root"] = ""
         },
         Permissions = StoragePermissions.All
