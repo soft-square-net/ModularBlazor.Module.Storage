@@ -16,13 +16,17 @@ internal sealed class DownloadTickets(IDataProtectionProvider protection, LinkGe
     private readonly ITimeLimitedDataProtector _protector =
         protection.CreateProtector("soft.square.net.storage.download-links.v1").ToTimeLimitedDataProtector();
 
-    public Uri Link(DownloadTicket ticket, TimeSpan lifetime)
+    public Uri Link(DownloadTicket ticket, TimeSpan lifetime) =>
+        new(Make(ticket, lifetime, (context, values) => links.GetUriByName(context, RouteName, values)), UriKind.Absolute);
+
+    public Uri LinkPath(DownloadTicket ticket, TimeSpan lifetime) =>
+        new(Make(ticket, lifetime, (context, values) => links.GetPathByName(context, RouteName, values)), UriKind.Relative);
+
+    private string Make(DownloadTicket ticket, TimeSpan lifetime, Func<HttpContext, object, string?> address)
     {
         var token = _protector.Protect(JsonSerializer.Serialize(ticket), lifetime);
         var context = http.HttpContext ?? throw new InvalidOperationException("Download links are made during a request.");
-        var url = links.GetUriByName(context, RouteName, new { token })
-                  ?? throw new InvalidOperationException($"The route {RouteName} is not mapped.");
-        return new Uri(url);
+        return address(context, new { token }) ?? throw new InvalidOperationException($"The route {RouteName} is not mapped.");
     }
 
     public DownloadTicket? Unprotect(string token)

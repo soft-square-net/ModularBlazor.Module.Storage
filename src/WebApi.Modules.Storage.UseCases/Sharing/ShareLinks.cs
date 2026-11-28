@@ -114,7 +114,10 @@ public sealed class OpenSharedFileHandler(IStorageStore store, IBlobStores store
     }
 }
 
-/// <summary>A file in a public folder (anonymous, for &lt;img&gt; and links in published pages): a short-lived URL to it.</summary>
+/// <summary>
+/// A file in a public folder (anonymous, for &lt;img&gt; and links in published pages): a short-lived URL to it, for a
+/// redirect (the module's own signed link is a path only).
+/// </summary>
 public sealed record OpenPublicFileQuery(Guid FileId) : IQuery<Result<DownloadLink>>;
 
 public sealed class OpenPublicFileHandler(IStorageStore store, IBlobStores stores, IDownloadTickets tickets, ITenantContext tenant, TimeProvider clock,
@@ -128,7 +131,7 @@ public sealed class OpenPublicFileHandler(IStorageStore store, IBlobStores store
             return Result<DownloadLink>.NotFound("Not found.");
         if (!(await FileVersions.SafeAsync(store, chain[^1], version, ct)).IsSuccess) return Result<DownloadLink>.NotFound("Not found.");
         var lifetime = options.Value.DownloadLinkLifetime;
-        var url = await FileVersions.LinkAsync(store, stores, tickets, tenant.Required.Id, chain[^1], version, true, lifetime, ct);
+        var url = await FileVersions.LinkAsync(store, stores, tickets, tenant.Required.Id, chain[^1], version, true, lifetime, ct, forRedirect: true);
         return new DownloadLink(url, clock.GetUtcNow() + lifetime);
     }
 }

@@ -127,7 +127,7 @@ Anonymous (no token; the tenant is in the URL):
 | --- | --- |
 | `GET /shares/{tenant}/{token}?folderId=` | Open a link: the shared item, or a folder in it (header `X-Share-Password` when it has one); 401 for a missing or wrong password, 404 when it no longer works |
 | `GET /shares/{tenant}/{token}/files/{fileId}/link?inline=` | A short-lived download link of a file in the share; counts a download |
-| `GET /public/{tenant}/{fileId}/{name}` | A file in a public folder: a redirect to a short-lived link (cached a minute) |
+| `GET /public/{tenant}/{fileId}/{name}` | A file in a public folder: a redirect to a short-lived link (cached a minute). On the local disk the `Location` is a path (`/api/storage/links/{token}`), so a gateway or proxy in front must route `/api/storage/*` at the root of the address readers use; on S3 it is the presigned URL |
 
 ## Settings
 

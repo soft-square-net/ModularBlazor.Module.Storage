@@ -88,13 +88,18 @@ internal static class FileVersions
     public static async Task<string> LocationAsync(IStorageStore store, FileVersion version, CancellationToken ct) =>
         (await store.BlobsAsync([version.BlobKey], ct)).FirstOrDefault()?.Location ?? "";
 
-    /// <summary>A short-lived URL for a version: presigned by the blob's store, or signed by the module (the local disk).</summary>
+    /// <summary>
+    /// A short-lived URL for a version: presigned by the blob's store (always absolute), or signed by the module (the local
+    /// disk): absolute, or with <paramref name="forRedirect"/> the path only (<see cref="IDownloadTickets.LinkPath"/>).
+    /// </summary>
     public static async Task<Uri> LinkAsync(IStorageStore store, IBlobStores stores, IDownloadTickets tickets, string tenantId, Item item,
-        FileVersion version, bool inline, TimeSpan lifetime, CancellationToken ct)
+        FileVersion version, bool inline, TimeSpan lifetime, CancellationToken ct, bool forRedirect = false)
     {
         var location = await LocationAsync(store, version, ct);
-        return await stores.Get(location).GetDownloadUrlAsync(version.BlobKey, item.Name, version.ContentType, inline, lifetime, ct)
-               ?? tickets.Link(new DownloadTicket(tenantId, version.BlobKey, item.Name, version.ContentType, inline, location), lifetime);
+        var presigned = await stores.Get(location).GetDownloadUrlAsync(version.BlobKey, item.Name, version.ContentType, inline, lifetime, ct);
+        if (presigned is not null) return presigned;
+        var ticket = new DownloadTicket(tenantId, version.BlobKey, item.Name, version.ContentType, inline, location);
+        return forRedirect ? tickets.LinkPath(ticket, lifetime) : tickets.Link(ticket, lifetime);
     }
 
     /// <summary>A file the caller may read (Read data), and the version asked for (the current one by default).</summary>
