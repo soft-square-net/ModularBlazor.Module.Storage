@@ -10,10 +10,12 @@
 //   postgres ─► identity (5090)    tenant store + tenant databases + identity database, one server
 //            └► webapi (5080)  ◄── blzwebclient (5070)
 //   minio (9000, console 9001) ─┘  blobs (S3)
+//   collabora (9980) ◄── the client frames the office editor; it calls the WebApi's WOPI endpoints back
 //
 // Blobs go to MinIO, bucket "storage" (connection "minio"; the console's user is "playground", the password is the
 // generated parameter "minio-password" in the dashboard). Playground:Blobs=local keeps them on the local disk instead,
 // in playground/.data/blobs, which is also where files written before phase 2 stay.
+// Office documents open in Collabora Online (CODE) on port 9980; Playground:Office=off leaves it out.
 // The platform's projects build from the ModularBlazor.Platform checkout next to this repo (Storage.Playground.csproj).
 // It uses the same ports as the platform's Hybird lab, so stop the lab first. Data stays in the Docker volumes
 // "storage-playground-data" and "storage-playground-minio", and in playground/.data.
@@ -28,6 +30,9 @@ if (mode is not ("dev" or "install"))
 var blobs = (builder.Configuration["Playground:Blobs"] ?? "minio").Trim().ToLowerInvariant();
 if (blobs is not ("minio" or "local"))
     throw new InvalidOperationException($"Playground:Blobs '{blobs}' is not supported: use minio or local.");
+var office = (builder.Configuration["Playground:Office"] ?? "collabora").Trim().ToLowerInvariant();
+if (office is not ("collabora" or "off"))
+    throw new InvalidOperationException($"Playground:Office '{office}' is not supported: use collabora or off.");
 
 // Fixed by the platform: the identity service registers the client's callbacks on 5070 and the client calls the API on 5080.
 const int IdentityPort = 5090;
@@ -108,6 +113,30 @@ if (blobs == "minio")
         .WithEnvironment(Storage + "Default__Connection", "minio")
         .WithEnvironment(Storage + "Default__Bucket", "storage")
         .WaitFor(minio);
+}
+
+if (office == "collabora")
+{
+    // The office editor: Collabora Online (CODE, the development build) on http://localhost:9980. The browser loads the
+    // editor from there; the WebApi (a process on this machine) reads its discovery there; Collabora (a container) calls
+    // the WebApi's WOPI endpoints back at host.docker.internal:5080, the only WOPI host it accepts (aliasgroup1).
+    // Only the client (5070) may frame it. The first start pulls the image (about 1 GB).
+    const string OfficeUrl = "http://localhost:9980";
+    const string WopiBase = "http://host.docker.internal:5080";
+    builder.AddContainer("collabora", "collabora/code", "26.04.5.2.1")
+        .WithHttpEndpoint(port: 9980, targetPort: 9980, name: "http")
+        .WithEnvironment("aliasgroup1", WopiBase)
+        .WithEnvironment("server_name", "localhost:9980")
+        .WithEnvironment("dictionaries", "ar en_US en_GB")
+        .WithEnvironment("extra_params", $"--o:ssl.enable=false --o:ssl.termination=false --o:net.frame_ancestors={ClientOrigin} --o:welcome.enable=false")
+        // Collabora's sandbox needs MKNOD; host.docker.internal also resolves on Linux engines.
+        .WithContainerRuntimeArgs("--cap-add", "MKNOD", "--add-host", "host.docker.internal:host-gateway")
+        .WithHttpHealthCheck("/hosting/discovery", endpointName: "http");
+
+    const string Office = "Modules__Settings__storage__Storage__Office__";
+    webApi.WithEnvironment(Office + "Url", OfficeUrl)
+        .WithEnvironment(Office + "InternalUrl", OfficeUrl)
+        .WithEnvironment(Office + "WopiBaseUrl", WopiBase);
 }
 
 if (mode == "dev")

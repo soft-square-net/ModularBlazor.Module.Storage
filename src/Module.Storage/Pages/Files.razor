@@ -235,6 +235,26 @@
   </div>
 }
 
+@if (_office is { } office)
+{
+  <div class="st-scrim"></div>
+  <div class="st-modal st-editor st-office" role="dialog" aria-modal="true" aria-labelledby="st-office-title">
+    <div class="st-row st-editor__bar">
+      <h2 id="st-office-title" class="mud-typography mud-typography-h6 st-grow">@office.Name</h2>
+      <span class="st-muted st-small">@L["Read-only"]</span>
+      <button type="button" class="st-btn" @onclick="DownloadOfficeFileAsync">@L["Download"]</button>
+      <button type="button" class="st-btn st-btn--primary" @onclick="CloseOfficeAsync">@L["Close"]</button>
+    </div>
+    <iframe name="st-office-frame" class="st-office__frame" title="@L["Document: {0}", office.Name]"
+            allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+    @* WOPI: the access token is posted to the editor's page, never put in its address. *@
+    <form @ref="_officeForm" method="post" target="st-office-frame" action="@office.Session.EditorUrl.AbsoluteUri" hidden>
+      <input type="hidden" name="access_token" value="@office.Session.AccessToken" />
+      <input type="hidden" name="access_token_ttl" value="@office.Session.AccessTokenTtl" />
+    </form>
+  </div>
+}
+
 @if (_confirm is { } confirm)
 {
   <div class="st-scrim st-scrim--top" @onclick="() => Answer(false)"></div>

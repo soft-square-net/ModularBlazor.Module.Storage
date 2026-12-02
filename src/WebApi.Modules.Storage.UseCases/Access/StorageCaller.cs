@@ -28,6 +28,21 @@ public sealed class StorageCaller(IAccessScopes access, IReadRepository<StorageG
         return AccessEvaluator.Evaluate(chain, matcher);
     }
 
+    /// <summary>
+    /// Another member's rights on the last item of <paramref name="chain"/> right now, as the Security dialog's
+    /// "effective access" computes them (full control for Storage admins); <see cref="StorageRights.None"/> when they may not
+    /// use Storage at all. For callers that act for a user without their token (the office editor's WOPI calls).
+    /// </summary>
+    public async Task<StorageRights> RightsOfAsync(string userId, IReadOnlyList<Item> chain, CancellationToken ct)
+    {
+        var tenantWide = new[] { AccessScope.Tenant };
+        if (await access.UserHasPermissionAsync(userId, StoragePermissions.Admin, tenantWide, ct)) return StorageRights.FullControl;
+        if (!await access.UserHasPermissionAsync(userId, StoragePermissions.Access, tenantWide, ct)) return StorageRights.None;
+        var matcher = await MatcherForAsync(userId, ct);
+        await matcher.PrepareAsync(chain, ct);
+        return AccessEvaluator.Evaluate(chain, matcher);
+    }
+
     /// <summary>The caller as a principal.</summary>
     public async Task<PrincipalMatcher> MatcherAsync(CancellationToken ct) =>
         _matcher ??= new PrincipalMatcher(UserId, await GroupIdsAsync(UserId, ct),

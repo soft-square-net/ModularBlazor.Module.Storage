@@ -1,0 +1,108 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
+using Microsoft.JSInterop;
+using soft.square.net.WebApi.Modules.Storage.Client;
+
+namespace soft.square.net.Module.Storage.Pages;
+
+/// <summary>
+/// The office editor (Collabora Online over WOPI). Opening a document the editor supports (from the explorer's Open,
+/// or a double-click) asks the API for an editing session, then posts its access token as a form into a frame, as WOPI
+/// prescribes (the token stays out of the address bar, the history and the logs). The editor reads the file from
+/// Storage itself, server to server; the browser never holds the bytes. Phase 1 is read-only: every document opens to
+/// read, print and download.
+/// </summary>
+public partial class Files
+{
+    private sealed record OfficeFile(Guid Id, string Name, OfficeSessionDto Session);
+
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    /// <summary>The extensions the editor opens (null: not asked yet; empty: the editor is off or unreachable).</summary>
+    private IReadOnlyDictionary<string, bool>? _officeExtensions;
+    private OfficeFile? _office;
+    private bool _officePending; // the modal is rendering; the form is posted after it
+    private ElementReference _officeForm;
+
+    private async Task<IReadOnlyDictionary<string, bool>> OfficeExtensionsAsync()
+    {
+        if (_officeExtensions is { } known) return known;
+        try
+        {
+            var capabilities = await Api.GetOfficeCapabilitiesAsync();
+            _officeExtensions = capabilities.Enabled
+                ? capabilities.Extensions.ToDictionary(e => e.Extension, e => e.CanEdit, StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, bool>();
+        }
+        catch (Exception ex) when (ex is not AccessTokenNotAvailableException)
+        {
+            _officeExtensions = new Dictionary<string, bool>(); // an older API without the editor: open files as before
+        }
+        return _officeExtensions;
+    }
+
+    /// <summary>Whether the editor opens this file (by its extension).</summary>
+    private async Task<bool> OpensInOfficeAsync(Picked file) =>
+        !file.IsFolder && Extension(file.Name) is { } extension && (await OfficeExtensionsAsync()).ContainsKey(extension);
+
+    private static string? Extension(string name)
+    {
+        var dot = name.LastIndexOf('.');
+        return dot < 0 || dot == name.Length - 1 ? null : name[(dot + 1)..].ToLowerInvariant();
+    }
+
+    private async Task OpenOfficeAsync(Picked file)
+    {
+        if (_office is not null) await CloseOfficeAsync();
+        try
+        {
+            var origin = new Uri(Navigation.BaseUri).GetLeftPart(UriPartial.Authority);
+            var session = await Api.OpenOfficeSessionAsync(file.Id, new OpenOfficeSessionRequest
+            {
+                HostOrigin = origin, Language = CultureInfo.CurrentUICulture.Name,
+            });
+            _office = new OfficeFile(file.Id, session.FileName, session);
+            _officePending = true;
+            StateHasChanged();
+        }
+        catch (AccessTokenNotAvailableException ex)
+        {
+            ex.Redirect();
+        }
+        catch (Exception ex)
+        {
+            await MudTail.ToastAsync(Describe(ex), "error");
+        }
+    }
+
+    /// <summary>Posts the session's token into the frame, once the modal is in the page (from OnAfterRenderAsync).</summary>
+    private async Task PostOfficeFormAsync()
+    {
+        try
+        {
+            // form.submit() with the element as "this": no script of our own to load for one call.
+            await Js.InvokeVoidAsync("HTMLFormElement.prototype.submit.call", _officeForm);
+        }
+        catch (JSException ex)
+        {
+            await MudTail.ToastAsync(Describe(ex), "error");
+            await CloseOfficeAsync();
+        }
+    }
+
+    private async Task DownloadOfficeFileAsync()
+    {
+        if (_office is not { } file) return;
+        try { await Js.InvokeVoidAsync("open", await LinkAsync(file.Id, inline: false), "_blank", "noopener"); }
+        catch (Exception ex) when (ex is not AccessTokenNotAvailableException) { await MudTail.ToastAsync(Describe(ex), "error"); }
+    }
+
+    private Task CloseOfficeAsync()
+    {
+        _office = null;
+        _officePending = false;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+}

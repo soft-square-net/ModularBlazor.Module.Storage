@@ -206,5 +206,8 @@
   "Reset to the centre": "إعادتها إلى المنتصف",
   "Crops": "القصّات",
   "The focal point is back in the centre.": "عادت نقطة التركيز إلى المنتصف.",
-  "Focal point saved.": "حُفظت نقطة التركيز."
+  "Focal point saved.": "حُفظت نقطة التركيز.",
+  "Read-only": "للقراءة فقط",
+  "Download": "تنزيل",
+  "Document: {0}": "المستند: {0}"
 }

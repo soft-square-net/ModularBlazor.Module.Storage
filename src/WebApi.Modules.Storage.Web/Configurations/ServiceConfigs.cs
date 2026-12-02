@@ -7,6 +7,7 @@ using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Events;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Images;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Items;
+using soft.square.net.WebApi.Modules.Storage.UseCases.Office;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Processing;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Sharing;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
@@ -43,6 +44,8 @@ public static class ServiceConfigs
         services.AddSingleton<IStorageWork>(sp => sp.GetRequiredService<StorageWork>());
         services.AddHostedService<StorageProcessor>();
         services.AddSingleton<IDownloadTickets, DownloadTickets>();
+        services.AddSingleton<IOfficeTickets, OfficeTickets>();
+        services.AddScoped<WopiAccess>();
 
         services.AddMediator(options =>
         {

@@ -132,3 +132,6 @@
 .st-focal__crops { display: flex; flex-wrap: wrap; gap: 12px; align-content: flex-start; max-inline-size: 300px; }
 .st-focal__crop { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; }
 .st-focal__preview { background-repeat: no-repeat; border: 1px solid var(--mud-palette-lines-default, #ccc); }
+
+/* The office editor (Collabora Online in a frame): the same full-window modal as the image editor. */
+.st-office__frame { flex: 1 1 auto; min-block-size: 0; inline-size: 100%; border: 0; background: #fff; }
