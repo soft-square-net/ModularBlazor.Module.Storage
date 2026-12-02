@@ -81,8 +81,12 @@ public partial class Files
     {
         try
         {
-            // form.submit() with the element as "this": no script of our own to load for one call.
-            await Js.InvokeVoidAsync("HTMLFormElement.prototype.submit.call", _officeForm);
+            // form.submit(), with no script of our own for one call. Blazor resolves an identifier through objects only
+            // ("HTMLFormElement.prototype..." fails: a constructor is a function) and caches what it resolves with its
+            // "this", so a path to the form would keep the first form. Object(form) is the form itself: a reference to
+            // it, new for every session, takes the call.
+            await using var form = await Js.InvokeAsync<IJSObjectReference>("Object", _officeForm);
+            await form.InvokeVoidAsync("submit");
         }
         catch (JSException ex)
         {
