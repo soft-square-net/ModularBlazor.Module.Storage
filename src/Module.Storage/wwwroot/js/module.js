@@ -9,6 +9,9 @@
 function connect(frame, origin, dotnet) {
   const post = (id, values) => frame.contentWindow?.postMessage(JSON.stringify({ MessageId: id, SendTime: Date.now(), Values: values ?? {} }), origin);
   const call = (method, ...args) => dotnet.invokeMethodAsync(method, ...args).catch(() => { });
+  // The document's name as the editor last reported it (Doc_Title). CODE reports a rename only as a new title (no
+  // File_Rename), so a title that changes, other than after a Save As, is a rename. The first title is the opened name.
+  let name;
 
   const received = event => {
     if (event.source !== frame.contentWindow || event.origin !== origin) return;
@@ -23,11 +26,19 @@ function connect(frame, origin, dotnet) {
         call('OnOfficeSaveAs', typeof values.format === 'string' ? values.format : null);
         break;
       case 'Action_Save_Resp':
-        if (values.success && typeof values.fileName === 'string') call('OnOfficeSavedAs', values.fileName);
+        if (values.success && typeof values.fileName === 'string') {
+          name = values.fileName;
+          call('OnOfficeSavedAs', values.fileName);
+        }
         else if (values.success === false) call('OnOfficeSaveFailed', typeof values.result === 'string' ? values.result : null);
         break;
       case 'File_Rename':
         if (typeof values.NewName === 'string') call('OnOfficeRenamed', values.NewName);
+        break;
+      case 'Doc_Title':
+        if (typeof values.DocName !== 'string' || values.DocName === name) break;
+        if (name !== undefined) call('OnOfficeRenamed', values.DocName);
+        name = values.DocName;
         break;
       case 'UI_Close':
         call('OnOfficeClose');
