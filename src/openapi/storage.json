@@ -1294,6 +1294,69 @@
         }
       }
     },
+    "/api/storage/office/capabilities": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Whether the office editor is on, and the extensions it opens (and which of them it can edit).",
+        "operationId": "Storage_GetOfficeCapabilities",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeCapabilitiesDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/items/{id}/office-session": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Open a file in the office editor (Read data): the editor's address and a WOPI access token to post to it in a frame.",
+        "operationId": "Storage_OpenOfficeSession",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenOfficeSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeSessionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/groups/{id}": {
       "put": {
         "tags": [
@@ -2347,6 +2410,89 @@
           "KeepBoth"
         ],
         "type": "string"
+      },
+      "OfficeCapabilitiesDto": {
+        "required": [
+          "enabled",
+          "extensions"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "extensions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfficeExtensionDto"
+            }
+          }
+        }
+      },
+      "OfficeExtensionDto": {
+        "required": [
+          "extension",
+          "canEdit"
+        ],
+        "type": "object",
+        "properties": {
+          "extension": {
+            "type": "string"
+          },
+          "canEdit": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OfficeSessionDto": {
+        "required": [
+          "editorUrl",
+          "accessToken",
+          "accessTokenTtl",
+          "mode",
+          "fileName"
+        ],
+        "type": "object",
+        "properties": {
+          "editorUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "accessToken": {
+            "type": "string"
+          },
+          "accessTokenTtl": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          }
+        }
+      },
+      "OpenOfficeSessionRequest": {
+        "required": [
+          "hostOrigin",
+          "language"
+        ],
+        "type": "object",
+        "properties": {
+          "hostOrigin": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "PersonDto": {
         "required": [
