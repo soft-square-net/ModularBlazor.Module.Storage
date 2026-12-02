@@ -106,7 +106,8 @@ public static class OfficeEndpoints
                 if (!renamed.IsSuccess) return renamed.ToProblem();
                 return renamed.Value.Outcome switch
                 {
-                    WopiRenameOutcome.Renamed => Json(new() { ["Name"] = renamed.Value.Name }),
+                    // Collabora also reads LastModifiedTime from the answer (not WOPI's, but it logs an error without it).
+                    WopiRenameOutcome.Renamed => Json(new() { ["Name"] = renamed.Value.Name, ["LastModifiedTime"] = renamed.Value.LastModifiedTime }),
                     WopiRenameOutcome.Locked => LockConflict(http, renamed.Value.Lock, renamed.Value.Reason),
                     _ => WithHeader(http, "X-WOPI-InvalidFileNameError", renamed.Value.Reason, StatusCodes.Status400BadRequest),
                 };
@@ -165,7 +166,10 @@ public static class OfficeEndpoints
         var answer = result.Value;
         return answer.Outcome switch
         {
-            WopiRelativeOutcome.Created => Json(new() { ["Name"] = answer.Name, ["Url"] = answer.Url!.AbsoluteUri }),
+            WopiRelativeOutcome.Created => Json(new()
+            {
+                ["Name"] = answer.Name, ["Url"] = answer.Url!.AbsoluteUri, ["LastModifiedTime"] = answer.LastModifiedTime,
+            }),
             WopiRelativeOutcome.NameTaken => answer.ValidTarget is { } valid
                 ? WithHeader(http, "X-WOPI-ValidRelativeTarget", OfficeHeaders.ToUtf7(valid), StatusCodes.Status409Conflict)
                 : TypedResults.StatusCode(StatusCodes.Status409Conflict),

@@ -209,6 +209,10 @@
   "Focal point saved.": "حُفظت نقطة التركيز.",
   "Read-only": "للقراءة فقط",
   "Changes are saved as you work": "تُحفظ التغييرات أثناء العمل",
+  "Save as": "حفظ باسم",
+  "Name": "الاسم",
+  "A new file in the same folder; the editor continues with it.": "ملف جديد في المجلد نفسه، ويتابع المحرّر العمل عليه.",
+  "The document could not be saved under that name.": "تعذّر حفظ المستند بهذا الاسم.",
   "Download": "تنزيل",
   "Document: {0}": "المستند: {0}"
 }

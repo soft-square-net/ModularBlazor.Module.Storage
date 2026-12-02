@@ -233,6 +233,10 @@ edits its type), otherwise **read-only**.
    deliberate save, not one per autosave. A save over a file that changed meanwhile (an upload) answers Collabora's
    "document changed" (409, `COOLStatusCode` 1010) and the user chooses. Uploading over a file open for editing is
    refused until it is closed.
+5. The page answers the editor's messages (WOPI PostMessage, `js/module.js`): it says it listens
+   (`Host_PostmessageReady`), so Collabora hands **Save As** to it (`UI_SaveAs`); the page asks for the name and sends
+   `Action_SaveAs`, the editor writes the new file (PutRelativeFile) and continues with it, and the page follows the new
+   name (and a rename's). `UI_Close` closes the editor.
 
 | Setting (`Storage:Office:`) | Default | What it does |
 | --- | --- | --- |

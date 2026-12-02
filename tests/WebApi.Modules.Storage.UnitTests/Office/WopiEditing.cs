@@ -302,7 +302,7 @@ public sealed class WopiEditing
     {
         var result = await new RenameWopiFileHandler(Wopi, _f.Store, _f.Caller).Handle(new RenameWopiFileCommand(_file.Id, "ana", null, "summary"), HandlerFixture.Ct);
 
-        result.Value.ShouldBe(new WopiRenameAnswer(WopiRenameOutcome.Renamed, "summary"));
+        result.Value.ShouldBe(new WopiRenameAnswer(WopiRenameOutcome.Renamed, "summary", LastModifiedTime: "2026-11-23T09:00:00.000Z"));
         _file.Name.ShouldBe("summary.docx");
     }
 

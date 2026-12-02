@@ -191,7 +191,7 @@ public enum WopiRelativeOutcome
 /// token for the same user, which the editor continues with.
 /// </summary>
 public sealed record WopiRelativeAnswer(WopiRelativeOutcome Outcome, string? Name = null, Uri? Url = null, string? ValidTarget = null,
-    string Lock = "", string? Reason = null);
+    string Lock = "", string? Reason = null, string? LastModifiedTime = null);
 
 /// <summary>
 /// WOPI PutRelativeFile (Save As, and the editor's exports): a new file next to this one (Create files on the folder),
@@ -279,7 +279,7 @@ public sealed class PutRelativeWopiFileHandler(WopiAccess wopi, IStorageStore st
         var ticket = file.Ticket with { ItemId = target.Id };
         var token = tickets.Protect(ticket, options.Value.Office.TokenLifetime);
         var url = new Uri(tickets.WopiSource(ticket.TenantId, target.Id).AbsoluteUri + "?access_token=" + Uri.EscapeDataString(token));
-        return new WopiRelativeAnswer(WopiRelativeOutcome.Created, target.Name, url);
+        return new WopiRelativeAnswer(WopiRelativeOutcome.Created, target.Name, url, LastModifiedTime: OfficeFiles.Modified(target.Current!));
     }
 }
 
@@ -294,7 +294,8 @@ public enum WopiRenameOutcome
 }
 
 /// <summary>A rename's answer: the new <see cref="Name"/> without its extension, as WOPI wants it back.</summary>
-public sealed record WopiRenameAnswer(WopiRenameOutcome Outcome, string? Name = null, string Lock = "", string? Reason = null);
+public sealed record WopiRenameAnswer(WopiRenameOutcome Outcome, string? Name = null, string Lock = "", string? Reason = null,
+    string? LastModifiedTime = null);
 
 /// <summary>
 /// WOPI RenameFile: the file gets <paramref name="RequestedName"/> (UTF-7, without the extension, which stays). The
@@ -323,7 +324,7 @@ public sealed class RenameWopiFileHandler(WopiAccess wopi, IStorageStore store, 
 
         file.Item.Rename(name, file.Ticket.UserId, now);
         await store.SaveAsync(ct);
-        return new WopiRenameAnswer(WopiRenameOutcome.Renamed, OfficeFiles.Stem(file.Item.Name));
+        return new WopiRenameAnswer(WopiRenameOutcome.Renamed, OfficeFiles.Stem(file.Item.Name), LastModifiedTime: OfficeFiles.Modified(file.Version));
     }
 }
 
