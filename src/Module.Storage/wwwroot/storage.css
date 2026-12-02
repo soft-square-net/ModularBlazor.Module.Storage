@@ -119,3 +119,16 @@
 .st-editor__host { flex: 1 1 auto; min-block-size: 0; display: flex; }
 .st-editor__host > * { flex: 1 1 auto; min-inline-size: 0; }
 .st-editor [data-ie="save"] { display: none; }
+.st-editor__host[hidden] { display: none; }
+
+/* The editor's focal point: the image at a computed size (the click's offset is the point), and the crops it gives. */
+.st-focal { flex: 1 1 auto; min-block-size: 0; display: flex; gap: 24px; padding: 12px; overflow: auto; flex-wrap: wrap; }
+.st-focal__main { display: flex; flex-direction: column; gap: 12px; }
+.st-focal__main p { margin: 0; }
+.st-focal__frame { position: relative; flex: none; cursor: crosshair; outline-offset: 2px; background: var(--mud-palette-background-gray, #eee); }
+.st-focal__frame img { display: block; inline-size: 100%; block-size: 100%; pointer-events: none; user-select: none; }
+.st-focal__point { position: absolute; inline-size: 22px; block-size: 22px; margin-left: -11px; margin-top: -11px; /* physical: the click offset is */ pointer-events: none;
+  border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55), inset 0 0 0 2px rgba(0, 0, 0, .55); }
+.st-focal__crops { display: flex; flex-wrap: wrap; gap: 12px; align-content: flex-start; max-inline-size: 300px; }
+.st-focal__crop { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.st-focal__preview { background-repeat: no-repeat; border: 1px solid var(--mud-palette-lines-default, #ccc); }

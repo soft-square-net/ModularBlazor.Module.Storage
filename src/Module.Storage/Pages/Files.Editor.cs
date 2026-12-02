@@ -143,6 +143,7 @@ public partial class Files
         var editor = _editor;
         _editor = null;
         _edited = null;
+        CloseFocalPoint();
         _editorPending = false;
         StateHasChanged();
         if (editor is null) return;

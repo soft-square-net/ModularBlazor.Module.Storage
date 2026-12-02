@@ -1,6 +1,7 @@
 using soft.square.net.WebApi.Modules.Storage.Core.AccessControl;
 using soft.square.net.WebApi.Modules.Storage.Core.Common;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
 
 namespace soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate;
 
@@ -86,6 +87,9 @@ public sealed class Item : AggregateRoot<Guid>, ITenantOwned
     public int CurrentVersion { get; private set; }
     public IReadOnlyList<FileVersion> Versions => _versions;
     public ScanStatus Scan { get; private set; }
+    /// <summary>Images: the point every crop keeps in view, as fractions of the width and height (null: the centre).</summary>
+    public double? FocalX { get; private set; }
+    public double? FocalY { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
     public string CreatedBy { get; private set; } = "";
@@ -337,6 +341,25 @@ public sealed class Item : AggregateRoot<Guid>, ITenantOwned
         if (Role is FolderRole.Homes) throw new DomainException($"'{Name}' cannot be public.");
         if (IsPublic == isPublic) return;
         IsPublic = isPublic;
+        Touch(by, now);
+    }
+
+    /// <summary>
+    /// Sets the point an image's crops are cut around (fractions of the upright image, 0 to 1, kept to 0.1 %), or clears
+    /// it (both null: the centre). Rendition URLs get a new version.
+    /// </summary>
+    public void SetFocalPoint(double? x, double? y, string by, DateTimeOffset now)
+    {
+        EnsureNotDeleted();
+        if (IsFolder) throw new DomainException("Only an image has a focal point.");
+        if (x is null != y is null) throw new DomainException("A focal point needs both coordinates, or neither.");
+        if (x is { } fx && (double.IsNaN(fx) || fx is < 0 or > 1) || y is { } fy && (double.IsNaN(fy) || fy is < 0 or > 1))
+            throw new DomainException("A focal point's coordinates are fractions between 0 and 1.");
+        var newX = x is { } rx ? FocalPoint.Round(rx) : (double?)null;
+        var newY = y is { } ry ? FocalPoint.Round(ry) : (double?)null;
+        if (newX == FocalX && newY == FocalY) return;
+        FocalX = newX;
+        FocalY = newY;
         Touch(by, now);
     }
 

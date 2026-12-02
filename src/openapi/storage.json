@@ -1220,6 +1220,80 @@
         }
       }
     },
+    "/api/storage/items/{id}/image": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "An image's upright size, focal point, rendition version and the sizes of each crop (Read data). Path is set when the file is in a public folder.",
+        "operationId": "Storage_GetImageInfo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/items/{id}/image/focal-point": {
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Set the point an image's crops are cut around (Write attributes); its renditions get a new version.",
+        "operationId": "Storage_SetFocalPoint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FocalPointRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/groups/{id}": {
       "put": {
         "tags": [
@@ -1463,6 +1537,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DownloadLink"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/images/{tenant}/{fileId}": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "A public image's size, focal point, rendition version and the sizes of each crop (anonymous), for renderers of published pages.",
+        "operationId": "Storage_GetPublicImageInfo",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageInfo"
                 }
               }
             }
@@ -1831,6 +1945,29 @@
           }
         }
       },
+      "FocalPointRequest": {
+        "required": [
+          "x",
+          "y"
+        ],
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "y": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "FolderRole": {
         "enum": [
           "Normal",
@@ -1932,6 +2069,115 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "ImageCropDto": {
+        "required": [
+          "name",
+          "ratio",
+          "sizes"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ratio": {
+            "type": "number",
+            "format": "double"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageSize"
+            }
+          }
+        }
+      },
+      "ImageInfo": {
+        "required": [
+          "fileId",
+          "name",
+          "width",
+          "height",
+          "focalX",
+          "focalY",
+          "hasFocalPoint",
+          "version",
+          "slug",
+          "formats",
+          "path",
+          "crops"
+        ],
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "focalX": {
+            "type": "number",
+            "format": "double"
+          },
+          "focalY": {
+            "type": "number",
+            "format": "double"
+          },
+          "hasFocalPoint": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "path": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "crops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageCropDto"
+            }
+          }
+        }
+      },
+      "ImageSize": {
+        "required": [
+          "width",
+          "height"
+        ],
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -2716,6 +2962,11 @@
             "format": "int32"
           },
           "eventsRemoved": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "renditionsDeleted": {
             "type": "integer",
             "format": "int32",
             "default": 0

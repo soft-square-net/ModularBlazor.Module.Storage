@@ -41,6 +41,9 @@ public sealed class Blob : AggregateRoot<string>, ITenantOwned
     public string? Threat { get; private set; }
     public DateTimeOffset? ScannedAt { get; private set; }
     public ThumbnailState Thumbnail { get; private set; }
+    /// <summary>Images: the size of the upright picture (after the EXIF orientation), measured for renditions; null until then.</summary>
+    public int? Width { get; private set; }
+    public int? Height { get; private set; }
 
     /// <summary>Where the thumbnail is (same store), when <see cref="Thumbnail"/> is <see cref="ThumbnailState.Ready"/>.</summary>
     public string ThumbnailKey => Id + ".thumb.webp";
@@ -66,6 +69,14 @@ public sealed class Blob : AggregateRoot<string>, ITenantOwned
         Threat = threat is { Length: > ThreatLength } ? threat[..ThreatLength] : threat;
         ScannedAt = now;
         if (Scan == ScanStatus.Infected && Thumbnail == ThumbnailState.Pending) Thumbnail = ThumbnailState.None;
+    }
+
+    /// <summary>The upright picture's size, once read from the bytes.</summary>
+    public void Measured(int width, int height)
+    {
+        if (width <= 0 || height <= 0) throw new DomainException("An image has a size.");
+        Width = width;
+        Height = height;
     }
 
     public void ThumbnailMade(bool made) => Thumbnail = made ? ThumbnailState.Ready : ThumbnailState.Failed;

@@ -5,6 +5,7 @@ using soft.square.net.WebApi.Modules.Storage.Infrastructure.Blobs;
 using soft.square.net.WebApi.Modules.Storage.Infrastructure.Data;
 using soft.square.net.WebApi.Modules.Storage.Infrastructure.Processing;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
+using soft.square.net.WebApi.Modules.Storage.UseCases.Images;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Processing;
 
@@ -28,6 +29,7 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton<IBlobStores, BlobStores>();
         services.AddSingleton<IFileScanner, ClamAvScanner>();
         services.AddSingleton<IThumbnailer, ImageSharpThumbnailer>();
+        services.AddSingleton<IImageRenderer, ImageSharpRenderer>();
         return services;
     }
 }

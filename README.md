@@ -9,7 +9,8 @@ as the bundle `storage`.
 > new folders, rename, cut/copy/paste and drag to move, delete, uploads of files and folders, downloads, image previews),
 > the recycle bin, previous versions, the sweeper (purging old deletions, unused blobs and abandoned uploads) and sharing
 > (with people, by links, public folders), and the integration points (the file and folder pickers for other modules,
-> the change feed for Elsa, thumbnails, virus scanning with ClamAV) are in.
+> the change feed for Elsa, thumbnails, virus scanning with ClamAV) are in, and image renditions with a focal point
+> (sizes and crops on demand, versioned `immutable` URLs) for published pages.
 > The Security dialog and the image editor are in too. The Explorer and the editor need MudTail's components, on the
 > platform's `feat/mudtail-explorer` branch. Nothing here is packed as a bundle yet: build it and upload the entry project's output in the admin area.
 
@@ -74,6 +75,14 @@ playground/    Aspire AppHost: the platform (from a Platform checkout) with this
 - **Thumbnails:** clean JPEG, PNG, GIF, WebP, BMP and TIFF files (up to `Storage:ThumbnailMaxBytes`) get a WebP
   thumbnail in the background (ImageSharp), stored next to the blob (`{key}.thumb.webp`) and deleted with it. Listings
   carry a short-lived `thumbnailUrl`.
+- **Renditions and the focal point:** an image in a public folder is served resized and cropped on demand: widths 320,
+  640, 960, 1200, 1280 and 1920 px, the whole image or one of the crops 16:9, 4:3, 1:1, 1.91:1 (1200×630) and 3:4,
+  cut around the image's **focal point** (set in the image editor; the centre by default), in WebP or JPEG. Each is
+  made on its first request, kept next to its blob (`{key}.r{version}.{w}x{h}.{ext}`, recorded in `storage.renditions`)
+  and served `immutable`. The URL carries a **version** (12 hex digits of a hash of the file, its current bytes and
+  its focal point), so a new version of the file or a new focal point gives new URLs; the sweeper deletes renditions of
+  old versions and of files that are gone. No upscaling: an image offers only the widths it is at least as wide as
+  (for a crop, as wide as the crop can be cut). Renditions do not count toward the quota. See "Image renditions" below.
 - **The change feed** (an outbox, `storage.events`): every create, new version, rename, move, delete, restore, purge
   and scan verdict is a row written in the same transaction as the change, kept `Storage:EventRetentionDays`. Elsa (or
   anything else) reads it with `GET /events?after={last id}`.
@@ -111,6 +120,8 @@ Under `/api/storage`, tenant-bound (header `X-Tenant`, the host name or the toke
 | `POST /items/{id}/sharing/people`, `DELETE /items/{id}/sharing/people/{userId}` | Share with people (`View` or `Edit`), stop sharing |
 | `PUT /items/{id}/sharing/public` | Make a folder public, or not (`Share` and `ChangePermissions`) |
 | `POST /items/{id}/sharing/links`, `DELETE /sharing/links/{linkId}` | Create a link (expiry, password, download limit), remove one |
+| `GET /items/{id}/image` | An image's upright size, focal point, rendition version, slug and the sizes of each crop (`path` when it is in a public folder). See "Image renditions" |
+| `PUT /items/{id}/image/focal-point` | `{ x, y }`: the focal point, fractions of the upright image (0 to 1); both null puts it back in the centre. Needs `WriteAttributes` |
 | `GET /events?after=&take=` (`storage.events` or `storage.admin`) | The change feed: events after an id, oldest first (`take` up to 500, default 100), `last` (the id to ask after next) and `more`. The newest `Storage:EventDelay` is held back, so a slower transaction's event is never skipped |
 
 Downloads, links, share links and public addresses of a file that is not clean answer 409 (404 for public addresses).
@@ -127,7 +138,76 @@ Anonymous (no token; the tenant is in the URL):
 | --- | --- |
 | `GET /shares/{tenant}/{token}?folderId=` | Open a link: the shared item, or a folder in it (header `X-Share-Password` when it has one); 401 for a missing or wrong password, 404 when it no longer works |
 | `GET /shares/{tenant}/{token}/files/{fileId}/link?inline=` | A short-lived download link of a file in the share; counts a download |
+| `GET /images/{tenant}/{fileId}` | The same image info for a file in a public folder (cached a minute), for renderers of published pages |
+| `GET /public/{tenant}/{fileId}/{w}x{h}/{slug}.{webp\|jpg}?v={version}` | A rendition (see "Image renditions"): the bytes, `immutable`, for the current version; a redirect to the current URL (cached a minute) for an old or missing one |
 | `GET /public/{tenant}/{fileId}/{name}` | A file in a public folder: a redirect to a short-lived link (cached a minute). On the local disk the `Location` is a path (`/api/storage/links/{token}`), so a gateway or proxy in front must route `/api/storage/*` at the root of the address readers use; on S3 it is the presigned URL |
+
+## Image renditions
+
+For the page renderer (DynamicFields displays, wave 2 of the SEO rollout): images in **public folders** have resized,
+cropped renditions at stable, cacheable addresses.
+
+**1. Ask for the image's info** (anonymous, by the file id the picker returned):
+
+```http
+GET /api/storage/images/acme/0193a5c2-...-7f2e
+```
+
+```json
+{
+  "fileId": "0193a5c2-...-7f2e", "name": "Cairo Metro Line 4.jpg",
+  "width": 2400, "height": 1600,
+  "focalX": 0.62, "focalY": 0.4, "hasFocalPoint": true,
+  "version": "3f9a0c1e2b4d",
+  "slug": "cairo-metro-line-4",
+  "formats": ["webp", "jpg"],
+  "path": "/api/storage/public/acme/0193a5c2-...-7f2e",
+  "crops": [
+    { "name": "original", "ratio": 1.5,    "sizes": [{ "width": 320, "height": 213 }, ..., { "width": 1920, "height": 1280 }] },
+    { "name": "16:9",     "ratio": 1.7778, "sizes": [{ "width": 320, "height": 180 }, ..., { "width": 1920, "height": 1080 }] },
+    { "name": "4:3",      "ratio": 1.3333, "sizes": [...] },
+    { "name": "1:1",      "ratio": 1,      "sizes": [...] },
+    { "name": "1.91:1",   "ratio": 1.9048, "sizes": [..., { "width": 1200, "height": 630 }, ...] },
+    { "name": "3:4",      "ratio": 0.75,   "sizes": [...] }
+  ]
+}
+```
+
+`width` and `height` are the upright size (after the EXIF orientation). Signed in, `GET /api/storage/items/{id}/image`
+answers the same (with `path` null when the file is not public). A file that is not public, not an image, not clean or
+in the recycle bin is 404.
+
+**2. Build the URLs:**
+
+```
+{path}/{width}x{height}/{slug}.{format}?v={version}
+/api/storage/public/acme/0193a5c2-...-7f2e/1200x630/cairo-metro-line-4.jpg?v=3f9a0c1e2b4d
+```
+
+- `{width}x{height}` is one of the sizes the info lists: the crop is chosen by the size (640x360 is 16:9, 640x427 the
+  whole image above). Any other size is 404; nothing is upscaled.
+- `{format}` is one of `formats`: `webp` or `jpg` (`jpeg` works too). AVIF is not offered yet (ImageSharp has no AVIF
+  encoder); when it is, it appears in `formats`, so write `<source type="image/avif">` only when it is listed.
+- `{slug}` is free: lower case letters and digits of any script, single hyphens, at most 80 characters (`Renditions.Slug`
+  makes one). Use the info's `slug` (from the file name) or one from the caption or headline. It never changes the
+  bytes; other characters are 404.
+- `v` is the info's `version`. With it, the answer is `Cache-Control: public, max-age=31536000, immutable` with an
+  `ETag`; without it, or with an old one, a `302` to the current URL (cached a minute). So keep the version with the
+  rendered page, and render again (or follow the redirect) after the focal point or the file changes.
+- The host is the API's public address (the gateway), as for `publicUrl`.
+
+**3. Write the markup**, for example the lead image:
+
+```html
+<picture>
+  <source type="image/webp" sizes="(min-width: 960px) 960px, 100vw"
+          srcset="{path}/320x180/{slug}.webp?v={v} 320w, {path}/640x360/{slug}.webp?v={v} 640w, ... 1920w">
+  <img src="{path}/1280x720/{slug}.jpg?v={v}" srcset="... jpg ..." sizes="..." width="1280" height="720"
+       alt="..." fetchpriority="high">
+</picture>
+```
+
+`og:image` is the `1.91:1` crop at `1200x630`; JSON-LD `image` lists the 16:9, 4:3 and 1:1 crops.
 
 ## Settings
 
@@ -287,6 +367,10 @@ person may do with the item through all their entries, groups and grants.
 editor (crop, rotate, straighten, adjustments, filters, drawing and text). *Save* stores the result as a new version
 of the same file (the old one stays in Previous versions; links and pickers keep working), *Save as a copy* as a new
 file next to it. Both are ordinary uploads, so quotas and the virus scan apply; the thumbnail is remade.
+*Focal point* (in the editor's bar) shows the image: a click (or the arrow keys) sets the point every crop keeps in
+view, the previews show the five crops as they will be served, and *Save focal point* stores it (Write attributes;
+the image's rendition URLs get a new version). *Reset to the centre* removes it. A new version of the file keeps the
+point; a copy takes it along.
 
 **Share** (a file's or folder's context menu, or the command bar, for those with the `Share` right) opens the Share
 dialog: add people by name or email with view or edit access, change or remove it; create links (each is copied when

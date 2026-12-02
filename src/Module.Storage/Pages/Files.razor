@@ -192,9 +192,46 @@
       <button type="button" class="st-btn st-btn--primary" disabled="@(_editor is null || _editorBusy)" @onclick="() => SaveEditedAsync(copy: false)"
               title="@L["Keeps the name: the edited image becomes the file's new version (the old one stays in Previous versions)."]">@L["Save"]</button>
       <button type="button" class="st-btn" disabled="@(_editor is null || _editorBusy)" @onclick="() => SaveEditedAsync(copy: true)">@L["Save as a copy"]</button>
+      @if (_focalOpen)
+      {
+        <button type="button" class="st-btn" aria-pressed="true" @onclick="CloseFocalPoint">@L["Back to editing"]</button>
+      }
+      else
+      {
+        <button type="button" class="st-btn" disabled="@(_editorBusy || _focalBusy)" @onclick="OpenFocalPointAsync"
+                title="@L["The point every crop of this image keeps in view (16:9, 4:3, 1:1, social cards, story posters)."]">@L["Focal point"]</button>
+      }
       <button type="button" class="st-btn" disabled="@_editorBusy" @onclick="() => CloseEditorAsync()">@L["Close"]</button>
     </div>
-    <div class="st-editor__host" @ref="_editorHost"></div>
+    <div class="st-editor__host" hidden="@_focalOpen" @ref="_editorHost"></div>
+    @if (_focalOpen && _focalInfo is { } focal)
+    {
+      var (boxWidth, boxHeight) = FocalBox();
+      <div class="st-focal">
+        <div class="st-focal__main">
+          <p class="st-muted st-small">@L["Click the part of the image that must stay in view when it is cropped. Arrow keys move the point."]</p>
+          <div class="st-focal__frame" tabindex="0" role="application" aria-label="@L["Focal point: {0} across, {1} down", Percent(_focalX), Percent(_focalY)]"
+               style="inline-size:@Px(boxWidth);block-size:@Px(boxHeight)" @onclick="PickFocalPoint" @onkeydown="NudgeFocalPoint">
+            <img src="@_focalSrc" alt="" draggable="false" />
+            <span class="st-focal__point" style="left:@Percent(_focalX);top:@Percent(_focalY)"></span>
+          </div>
+          <div class="st-row">
+            <button type="button" class="st-btn st-btn--primary" disabled="@(_focalBusy || !FocalChanged)" @onclick="() => SaveFocalPointAsync(reset: false)">@L["Save focal point"]</button>
+            <button type="button" class="st-btn" disabled="@(_focalBusy || !focal.HasFocalPoint)" @onclick="() => SaveFocalPointAsync(reset: true)">@L["Reset to the centre"]</button>
+            @if (FocalChanged) { <span class="st-muted st-small">@L["Not saved"]</span> }
+          </div>
+        </div>
+        <div class="st-focal__crops" aria-label="@L["Crops"]">
+          @foreach (var crop in focal.Crops.Where(c => c.Name != "original"))
+          {
+            <figure class="st-focal__crop">
+              <div class="st-focal__preview" style="@CropPreviewStyle(crop)"></div>
+              <figcaption class="st-small">@crop.Name</figcaption>
+            </figure>
+          }
+        </div>
+      </div>
+    }
   </div>
 }
 

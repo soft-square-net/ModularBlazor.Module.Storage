@@ -1,6 +1,7 @@
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ShareAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.UploadAggregate;
 
@@ -97,6 +98,18 @@ public interface IStorageStore
 
     /// <summary>The files (deleted or not) with a version whose bytes are <paramref name="blobKey"/>.</summary>
     Task<IReadOnlyList<Item>> FilesWithBlobAsync(string blobKey, CancellationToken ct);
+
+    /// <summary>These items (deleted or not); missing ones are left out.</summary>
+    Task<IReadOnlyList<Item>> ItemsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
+
+    /// <summary>A kept rendition by its key.</summary>
+    Task<Rendition?> RenditionAsync(string key, CancellationToken ct);
+
+    /// <summary>Records a kept rendition and saves; false when it was recorded already (by another request).</summary>
+    Task<bool> TryAddRenditionAsync(Rendition rendition, CancellationToken ct);
+
+    /// <summary>Up to <paramref name="take"/> renditions last checked before <paramref name="before"/>, checked longest ago first.</summary>
+    Task<IReadOnlyList<Rendition>> RenditionsToCheckAsync(DateTimeOffset before, int take, CancellationToken ct);
 
     void Add<T>(T entity) where T : class;
 

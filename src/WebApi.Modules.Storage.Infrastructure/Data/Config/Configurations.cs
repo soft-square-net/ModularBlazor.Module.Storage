@@ -7,6 +7,7 @@ using soft.square.net.WebApi.Modules.Storage.Core.Common;
 using soft.square.net.WebApi.Modules.Storage.Core.GroupAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ShareAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.UploadAggregate;
 
@@ -107,6 +108,19 @@ public sealed class BlobConfiguration : IEntityTypeConfiguration<Blob>
         // The processor's queues.
         blob.HasIndex(b => b.Scan);
         blob.HasIndex(b => b.Thumbnail);
+    }
+}
+
+public sealed class RenditionConfiguration : IEntityTypeConfiguration<Rendition>
+{
+    public void Configure(EntityTypeBuilder<Rendition> rendition)
+    {
+        rendition.ToTable("renditions");
+        rendition.Property(r => r.Id).HasMaxLength(Rendition.KeyLength).ValueGeneratedNever();
+        rendition.Property(r => r.Version).HasMaxLength(Renditions.VersionLength);
+        rendition.Property(r => r.Location).HasMaxLength(Blob.LocationLength);
+        // The sweeper's queue.
+        rendition.HasIndex(r => r.CheckedAt);
     }
 }
 

@@ -203,7 +203,9 @@ public class SweepHandlerHandle
     private readonly HandlerFixture _f = new();
     private readonly StorageOptions _options = new() { RecycleBinDays = 30 };
 
-    private SweepHandler Handler => new(_f.Store, _f.Stores, _f.Purger, _f.Clock, Options.Create(_options), NullLoggerFactory.Instance);
+    private SweepHandler Handler => new(_f.Store, _f.Stores, _f.Purger,
+        new soft.square.net.WebApi.Modules.Storage.UseCases.Images.RenditionSweeper(_f.Store, _f.Stores, _f.Clock, NullLoggerFactory.Instance),
+        _f.Clock, Options.Create(_options), NullLoggerFactory.Instance);
 
     [Fact]
     public async Task PurgesWhatStayedTooLongAndExpiresUploads()

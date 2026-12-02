@@ -31,6 +31,9 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
 
+                    b.Property<int?>("Height")
+                        .HasColumnType("NUMBER(10)");
+
                     b.Property<string>("Location")
                         .HasMaxLength(300)
                         .HasColumnType("NVARCHAR2(300)");
@@ -67,6 +70,9 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
                         .HasMaxLength(20)
                         .HasColumnType("NVARCHAR2(20)")
                         .HasDefaultValue("None");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("NUMBER(10)");
 
                     b.HasKey("Id");
 
@@ -205,6 +211,12 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
                     b.Property<int>("Depth")
                         .HasColumnType("NUMBER(10)");
 
+                    b.Property<double?>("FocalX")
+                        .HasColumnType("BINARY_DOUBLE");
+
+                    b.Property<double?>("FocalY")
+                        .HasColumnType("BINARY_DOUBLE");
+
                     b.Property<bool>("InheritsAccess")
                         .HasColumnType("BOOLEAN");
 
@@ -322,6 +334,47 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
                         .IsUnique();
 
                     b.ToTable("storage_people", (string)null);
+                });
+
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate.Rendition", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(250)
+                        .HasColumnType("NVARCHAR2(250)");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("NUMBER(19)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("NVARCHAR2(12)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CheckedAt");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("storage_renditions", (string)null);
                 });
 
             modelBuilder.Entity("soft.square.net.WebApi.Modules.Storage.Core.ShareAggregate.ShareLink", b =>
