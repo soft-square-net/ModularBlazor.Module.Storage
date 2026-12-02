@@ -4,6 +4,7 @@ using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.Common;
 using soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.OfficeAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ShareAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.AccessControl;
@@ -191,6 +192,24 @@ internal sealed class StorageStore(StorageDbContext db) : IStorageStore
 
     public async Task<IReadOnlyList<Rendition>> RenditionsToCheckAsync(DateTimeOffset before, int take, CancellationToken ct) =>
         await db.Renditions.Where(r => r.CheckedAt < before).OrderBy(r => r.CheckedAt).Take(take).ToListAsync(ct);
+
+    public Task<WopiLock?> WopiLockAsync(Guid itemId, CancellationToken ct) => db.WopiLocks.FirstOrDefaultAsync(l => l.Id == itemId, ct);
+
+    public async Task<bool> TryAddWopiLockAsync(WopiLock wopiLock, CancellationToken ct)
+    {
+        db.WopiLocks.Add(wopiLock);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            db.Entry(wopiLock).State = EntityState.Detached;
+            if (await db.WopiLocks.AsNoTracking().AnyAsync(l => l.Id == wopiLock.Id, ct)) return false; // another request locked it first
+            throw;
+        }
+    }
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 

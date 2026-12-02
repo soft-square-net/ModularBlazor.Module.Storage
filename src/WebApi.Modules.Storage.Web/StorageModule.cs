@@ -33,7 +33,8 @@ public sealed class StorageModule : IRuntimeModule
             ["Storage:Office:InternalUrl"] = "",
             ["Storage:Office:WopiBaseUrl"] = "",
             ["Storage:Office:TokenLifetime"] = "10:00:00",
-            ["Storage:Office:VerifyProof"] = "true"
+            ["Storage:Office:VerifyProof"] = "true",
+            ["Storage:Office:MaxFileSize"] = "104857600"
         },
         Permissions = StoragePermissions.All
     };

@@ -43,5 +43,8 @@ public sealed class OfficeSettings
     /// <summary>How old a signed WOPI call may be (its X-WOPI-TimeStamp).</summary>
     public TimeSpan ProofMaxAge { get; set; } = TimeSpan.FromMinutes(20);
 
+    /// <summary>The largest document the editor may save (PutFile, Save As); larger saves are refused with 413.</summary>
+    public long MaxFileSize { get; set; } = 100L * 1024 * 1024;
+
     public bool Enabled => !string.IsNullOrWhiteSpace(Url);
 }

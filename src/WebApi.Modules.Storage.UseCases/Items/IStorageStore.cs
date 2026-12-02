@@ -1,5 +1,6 @@
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.OfficeAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ShareAggregate;
@@ -110,6 +111,12 @@ public interface IStorageStore
 
     /// <summary>Up to <paramref name="take"/> renditions last checked before <paramref name="before"/>, checked longest ago first.</summary>
     Task<IReadOnlyList<Rendition>> RenditionsToCheckAsync(DateTimeOffset before, int take, CancellationToken ct);
+
+    /// <summary>The office editor's lock on a file (expired or not); null when it has none.</summary>
+    Task<WopiLock?> WopiLockAsync(Guid itemId, CancellationToken ct);
+
+    /// <summary>Records a new lock and saves; false when another request locked the file first.</summary>
+    Task<bool> TryAddWopiLockAsync(WopiLock wopiLock, CancellationToken ct);
 
     void Add<T>(T entity) where T : class;
 

@@ -10,12 +10,16 @@ namespace soft.square.net.Module.Storage.Pages;
 /// The office editor (Collabora Online over WOPI). Opening a document the editor supports (from the explorer's Open,
 /// or a double-click) asks the API for an editing session, then posts its access token as a form into a frame, as WOPI
 /// prescribes (the token stays out of the address bar, the history and the logs). The editor reads the file from
-/// Storage itself, server to server; the browser never holds the bytes. Phase 1 is read-only: every document opens to
-/// read, print and download.
+/// Storage itself, server to server; the browser never holds the bytes. A document opens for editing when the user may
+/// write it (the editor saves it back through Storage: autosaves go into one version, a save the user asks for closes
+/// it), otherwise to read, print and download. Closing the editor saves what is left, and refreshes the folder.
 /// </summary>
 public partial class Files
 {
-    private sealed record OfficeFile(Guid Id, string Name, OfficeSessionDto Session);
+    private sealed record OfficeFile(Guid Id, string Name, OfficeSessionDto Session)
+    {
+        public bool Editing => Session.Mode == "edit";
+    }
 
     [Inject] private NavigationManager Navigation { get; set; } = default!;
 
@@ -102,11 +106,13 @@ public partial class Files
         catch (Exception ex) when (ex is not AccessTokenNotAvailableException) { await MudTail.ToastAsync(Describe(ex), "error"); }
     }
 
-    private Task CloseOfficeAsync()
+    private async Task CloseOfficeAsync()
     {
+        var edited = _office?.Editing == true;
         _office = null;
         _officePending = false;
         StateHasChanged();
-        return Task.CompletedTask;
+        // The editor saves the document when its last viewer leaves; the folder then shows the new version.
+        if (edited) await CallAsync("refresh");
     }
 }

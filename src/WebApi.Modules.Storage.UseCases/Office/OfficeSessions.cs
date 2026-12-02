@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
+using soft.square.net.WebApi.Modules.Storage.Core.Common;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Access;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
@@ -43,8 +46,9 @@ public sealed class GetOfficeCapabilitiesHandler(IOfficeEngine engine, IOptions<
 }
 
 /// <summary>
-/// Open a file in the office editor (Read data). Phase 1: always read-only ("view"), whatever the caller's rights; the
-/// editor reads the file through the WOPI endpoints with the token this returns. <paramref name="HostOrigin"/> is the
+/// Open a file in the office editor (Read data): to edit ("edit") with Write data on it when the engine edits its type,
+/// otherwise to read ("view"). The editor reads (and saves) the file through the WOPI endpoints with the token this
+/// returns; the rights are evaluated again on each of its calls. <paramref name="HostOrigin"/> is the
 /// origin of the page that frames the editor (<c>https://app.example.com</c>), where the editor posts its messages;
 /// <paramref name="Language"/> the editor's UI language (<c>ar</c>, <c>en-US</c>).
 /// </summary>
@@ -69,9 +73,10 @@ public sealed class OpenOfficeSessionHandler(ItemAccess access, IStorageStore st
         if (!safe.IsSuccess) return safe.As<OfficeSessionDto>();
 
         var extension = OfficeFiles.Extension(item.Name);
-        const string mode = "view"; // phase 1: read-only; editing (PutFile, locks) comes with phase 2
-        var action = extension is null ? null : await engine.ActionAsync(extension, mode, ct);
+        var wanted = reached.Value.Has(StorageRights.CreateFiles) ? "edit" : "view";
+        var action = extension is null ? null : await engine.ActionAsync(extension, wanted, ct);
         if (action is null) return Result<OfficeSessionDto>.Invalid(new ValidationError($"The editor cannot open '{item.Name}'."));
+        var mode = wanted == "edit" && action.Name == "edit" ? "edit" : "view";
 
         var tenantId = tenant.Required.Id;
         var ticket = new OfficeTicket(tenantId, item.Id, caller.UserId, Name(profile, caller.UserId), Guid.NewGuid().ToString("N"),
@@ -125,7 +130,9 @@ public sealed class CheckFileInfoHandler(WopiAccess wopi) : IQueryHandler<CheckF
     {
         var opened = await wopi.OpenAsync(query.Id, query.Token, ct);
         if (!opened.IsSuccess) return opened.As<WopiFileInfo>();
-        var (ticket, item, version, _) = opened.Value;
+        var file = opened.Value;
+        var (ticket, item, version) = (file.Ticket, file.Item, file.Version);
+        var canWrite = file.CanWrite;
         return new WopiFileInfo(
             BaseFileName: item.Name,
             OwnerId: item.OwnerId,
@@ -133,19 +140,19 @@ public sealed class CheckFileInfoHandler(WopiAccess wopi) : IQueryHandler<CheckF
             UserId: ticket.UserId,
             UserFriendlyName: ticket.UserName,
             Version: OfficeFiles.VersionOf(item, version),
-            LastModifiedTime: version.CreatedAt.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
-            UserCanWrite: false, // phase 1: read-only
-            UserCanNotWriteRelative: true,
-            UserCanRename: false,
-            ReadOnly: true,
-            SupportsLocks: false,
-            SupportsGetLock: false,
-            SupportsUpdate: false,
-            SupportsRename: false,
+            LastModifiedTime: OfficeFiles.Modified(version),
+            UserCanWrite: canWrite,
+            UserCanNotWriteRelative: !file.CanCreateBeside,
+            UserCanRename: canWrite && file.CanRename,
+            ReadOnly: !canWrite,
+            SupportsLocks: true,
+            SupportsGetLock: true,
+            SupportsUpdate: true,
+            SupportsRename: true,
             SupportsDeleteFile: false,
             PostMessageOrigin: ticket.HostOrigin,
             HidePrintOption: false,
-            HideSaveOption: true,
+            HideSaveOption: !canWrite,
             HideExportOption: false,
             DisablePrint: false,
             DisableExport: false,
@@ -165,7 +172,7 @@ public sealed class GetWopiFileHandler(WopiAccess wopi, IStorageStore store, IBl
     {
         var opened = await wopi.OpenAsync(query.Id, query.Token, ct);
         if (!opened.IsSuccess) return opened.As<FileContent>();
-        var (_, item, version, _) = opened.Value;
+        var (item, version) = (opened.Value.Item, opened.Value.Version);
         var safe = await FileVersions.SafeAsync(store, item, version, ct);
         if (!safe.IsSuccess) return safe.As<FileContent>();
         var content = await stores.Get(await FileVersions.LocationAsync(store, version, ct)).OpenAsync(version.BlobKey, ct);
@@ -175,13 +182,29 @@ public sealed class GetWopiFileHandler(WopiAccess wopi, IStorageStore store, IBl
 }
 
 /// <summary>
+/// A file as a WOPI call sees it: the token's ticket, the file and the folders above it (<see cref="Chain"/>, the file
+/// last), its current version, and the token user's rights now, on the file and on its folder.
+/// </summary>
+public sealed record WopiFile(OfficeTicket Ticket, IReadOnlyList<Item> Chain, FileVersion Version, StorageRights Rights, StorageRights FolderRights)
+{
+    public Item Item => Chain[^1];
+    public Item? Parent => Chain.Count > 1 ? Chain[^2] : null;
+    /// <summary>Write data: save over the file.</summary>
+    public bool CanWrite => Rights.HasFlag(StorageRights.CreateFiles);
+    /// <summary>The explorer's rename right: Delete on the file, or Delete children on its folder.</summary>
+    public bool CanRename => Rights.HasFlag(StorageRights.Delete) || FolderRights.HasFlag(StorageRights.DeleteChildren);
+    /// <summary>Create files in the file's folder (Save As).</summary>
+    public bool CanCreateBeside => Parent is not null && FolderRights.HasFlag(StorageRights.CreateFiles);
+}
+
+/// <summary>
 /// What every WOPI call starts with: the token's ticket (genuine, unexpired, for this file and this tenant), the file
 /// (not in the recycle bin), its current version, and the token user's rights on it now. Answers 401 for a bad token
 /// and 404 when the user may no longer read the file, as WOPI expects.
 /// </summary>
 public sealed class WopiAccess(IOfficeTickets tickets, IStorageStore store, StorageCaller caller, ITenantContext tenant)
 {
-    public async Task<Result<(OfficeTicket Ticket, Item Item, FileVersion Version, StorageRights Rights)>> OpenAsync(Guid id, string? token, CancellationToken ct)
+    public async Task<Result<WopiFile>> OpenAsync(Guid id, string? token, CancellationToken ct)
     {
         var ticket = string.IsNullOrEmpty(token) ? null : tickets.Unprotect(token);
         if (ticket is null || ticket.ItemId != id || !string.Equals(ticket.TenantId, tenant.TenantId, StringComparison.OrdinalIgnoreCase))
@@ -193,7 +216,8 @@ public sealed class WopiAccess(IOfficeTickets tickets, IStorageStore store, Stor
         var item = chain[^1];
         var version = item.Versions.FirstOrDefault(v => v.Number == item.CurrentVersion);
         if (version is null) return Result.NotFound($"'{item.Name}' has no content.");
-        return (ticket, item, version, rights);
+        var folderRights = chain.Count > 1 ? await caller.RightsOfAsync(ticket.UserId, chain.Take(chain.Count - 1).ToArray(), ct) : StorageRights.None;
+        return new WopiFile(ticket, chain, version, rights, folderRights);
     }
 }
 
@@ -221,8 +245,126 @@ public static partial class OfficeFiles
         return new Uri(url, UriKind.Absolute);
     }
 
-    /// <summary>A version string that changes whenever the file's content does (WOPI's Version, and the ETag).</summary>
-    public static string VersionOf(Item item, FileVersion version) => $"{item.Id:N}-{version.Number}";
+    /// <summary>
+    /// A version string that changes whenever the file's content does (WOPI's Version, and the ETag): the version's
+    /// number and when its bytes were written (an autosave rewrites them in the same version).
+    /// </summary>
+    public static string VersionOf(Item item, FileVersion version) =>
+        $"{item.Id:N}-{version.Number}-{version.CreatedAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>
+    /// WOPI's LastModifiedTime: when the version's bytes were written, to the millisecond (every database keeps that much,
+    /// so the value read back is the value the editor was given, and its stale-save check compares equal strings).
+    /// </summary>
+    public static string Modified(FileVersion version) =>
+        version.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+
+    /// <summary>The time of a save, to the whole millisecond (see <see cref="Modified"/>).</summary>
+    public static DateTimeOffset Now(StorageCaller caller)
+    {
+        var now = caller.Now;
+        return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMillisecond));
+    }
+
+    /// <summary>The name without its extension.</summary>
+    public static string Stem(string name)
+    {
+        var dot = name.LastIndexOf('.');
+        return dot <= 0 ? name : name[..dot];
+    }
+
+    /// <summary>A valid item name (the explorer's rules), or false.</summary>
+    public static bool TryName(string? value, out string name)
+    {
+        try { name = ItemNames.Require(value); return true; }
+        catch (DomainException) { name = ""; return false; }
+    }
+
+    /// <summary>The content type of a file the editor makes (Save As, exports), by its extension.</summary>
+    public static string ContentType(string name) => Extension(name) switch
+    {
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "doc" => "application/msword",
+        "xls" => "application/vnd.ms-excel",
+        "ppt" => "application/vnd.ms-powerpoint",
+        "odt" => "application/vnd.oasis.opendocument.text",
+        "ods" => "application/vnd.oasis.opendocument.spreadsheet",
+        "odp" => "application/vnd.oasis.opendocument.presentation",
+        "odg" => "application/vnd.oasis.opendocument.graphics",
+        "rtf" => "application/rtf",
+        "txt" => "text/plain",
+        "csv" => "text/csv",
+        "pdf" => "application/pdf",
+        "epub" => "application/epub+zip",
+        "html" or "htm" => "text/html",
+        "png" => "image/png",
+        "svg" => "image/svg+xml",
+        _ => "application/octet-stream",
+    };
+
+    /// <summary>
+    /// A file name from a WOPI header (X-WOPI-SuggestedTarget, -RelativeTarget, -RequestedName): UTF-7, as WOPI
+    /// specifies, and percent-encoded, as some editors send it. A value that is not valid UTF-7 is taken as it is.
+    /// </summary>
+    public static string HeaderName(string value)
+    {
+        var text = FromUtf7(value);
+        if (text.Contains('%'))
+        {
+            try { text = Uri.UnescapeDataString(text); }
+            catch (UriFormatException) { /* a literal percent sign */ }
+        }
+        return text;
+    }
+
+    /// <summary>Decodes UTF-7 (RFC 2152): "+" starts base64 of UTF-16 code units, "-" or any other character ends it; "+-" is "+".</summary>
+    public static string FromUtf7(string value)
+    {
+        if (!value.Contains('+')) return value;
+        var text = new StringBuilder(value.Length);
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (value[i] != '+') { text.Append(value[i]); continue; }
+            var end = i + 1;
+            while (end < value.Length && Base64Value(value[end]) >= 0) end++;
+            var decoded = DecodeRun(value.AsSpan(i + 1, end - i - 1));
+            // A run that does not decode to whole UTF-16 units is not UTF-7: keep it as it is.
+            text.Append(decoded ?? (end == i + 1 ? "+" : value[i..end]));
+            i = end < value.Length && value[end] == '-' && (decoded is not null || end == i + 1) ? end : end - 1;
+        }
+        return text.ToString();
+    }
+
+    private static string? DecodeRun(ReadOnlySpan<char> run)
+    {
+        if (run.IsEmpty) return null;
+        var text = new StringBuilder();
+        int buffer = 0, bits = 0;
+        foreach (var c in run)
+        {
+            buffer = (buffer << 6) | Base64Value(c);
+            bits += 6;
+            if (bits >= 16)
+            {
+                bits -= 16;
+                text.Append((char)((buffer >> bits) & 0xFFFF));
+                buffer &= (1 << bits) - 1;
+            }
+        }
+        return text.Length > 0 && bits < 6 && buffer == 0 ? text.ToString() : null;
+    }
+
+    private static int Base64Value(char c) => c switch
+    {
+        >= 'A' and <= 'Z' => c - 'A',
+        >= 'a' and <= 'z' => c - 'a' + 26,
+        >= '0' and <= '9' => c - '0' + 52,
+        '+' => 62,
+        '/' => 63,
+        _ => -1,
+    };
 
     /// <summary>An http(s) origin (scheme, host, port), or null when <paramref name="value"/> is not one.</summary>
     public static string? Origin(string? value) =>

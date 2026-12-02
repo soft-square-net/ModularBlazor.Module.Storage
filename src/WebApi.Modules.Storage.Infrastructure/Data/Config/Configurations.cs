@@ -6,6 +6,7 @@ using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.Common;
 using soft.square.net.WebApi.Modules.Storage.Core.GroupAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.OfficeAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ShareAggregate;
@@ -121,6 +122,18 @@ public sealed class RenditionConfiguration : IEntityTypeConfiguration<Rendition>
         rendition.Property(r => r.Location).HasMaxLength(Blob.LocationLength);
         // The sweeper's queue.
         rendition.HasIndex(r => r.CheckedAt);
+    }
+}
+
+public sealed class WopiLockConfiguration : IEntityTypeConfiguration<WopiLock>
+{
+    public void Configure(EntityTypeBuilder<WopiLock> wopiLock)
+    {
+        wopiLock.ToTable("wopi_locks");
+        wopiLock.Property(l => l.Id).ValueGeneratedNever(); // the file's id: one lock per file
+        wopiLock.Property(l => l.Value).HasMaxLength(WopiLock.LockLength);
+        wopiLock.Property(l => l.UserId).HasMaxLength(Item.UserIdLength);
+        wopiLock.Property(l => l.Revision).IsConcurrencyToken();
     }
 }
 

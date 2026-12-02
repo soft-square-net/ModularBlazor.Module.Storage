@@ -241,7 +241,14 @@
   <div class="st-modal st-editor st-office" role="dialog" aria-modal="true" aria-labelledby="st-office-title">
     <div class="st-row st-editor__bar">
       <h2 id="st-office-title" class="mud-typography mud-typography-h6 st-grow">@office.Name</h2>
-      <span class="st-muted st-small">@L["Read-only"]</span>
+      @if (office.Editing)
+      {
+        <span class="st-muted st-small">@L["Changes are saved as you work"]</span>
+      }
+      else
+      {
+        <span class="st-muted st-small">@L["Read-only"]</span>
+      }
       <button type="button" class="st-btn" @onclick="DownloadOfficeFileAsync">@L["Download"]</button>
       <button type="button" class="st-btn st-btn--primary" @onclick="CloseOfficeAsync">@L["Close"]</button>
     </div>

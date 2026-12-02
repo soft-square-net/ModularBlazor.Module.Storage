@@ -194,6 +194,25 @@ public sealed class Item : AggregateRoot<Guid>, ITenantOwned
         Happened(StorageEventTypes.Versioned, by, now);
     }
 
+    /// <summary>
+    /// The office editor's autosave: new bytes for the current version, in place (the version keeps its number; the
+    /// editor's next deliberate save, or the next session, makes a new one). Returns the blob key it replaced, whose
+    /// reference the caller releases.
+    /// </summary>
+    public string RewriteCurrentVersion(string blobKey, long size, string by, DateTimeOffset now, ScanStatus scan = ScanStatus.Clean)
+    {
+        if (IsFolder) throw new DomainException("Folders have no versions.");
+        EnsureNotDeleted();
+        var current = Current ?? throw new DomainException($"'{Name}' has no version to rewrite.");
+        var old = current.BlobKey;
+        current.Rewrite(blobKey, size, by, now);
+        Size = size;
+        Scan = scan;
+        Touch(by, now);
+        Happened(StorageEventTypes.Versioned, by, now);
+        return old;
+    }
+
     private void SetVersion(FileVersion version, ScanStatus scan, string by, DateTimeOffset now)
     {
         if (IsFolder) throw new DomainException("Folders have no versions.");

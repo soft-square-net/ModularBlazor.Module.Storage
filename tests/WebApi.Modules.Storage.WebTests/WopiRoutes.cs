@@ -65,9 +65,10 @@ public sealed class WopiRoutes : IAsyncDisposable
         return client;
     }
 
-    private static HttpRequestMessage Call(string token, long? timestamp = null)
+    private static HttpRequestMessage Call(string token, long? timestamp = null, HttpMethod? method = null, string path = "", string? @override = null)
     {
-        var request = new HttpRequestMessage(HttpMethod.Get, $"/api/storage/wopi/acme/files/{FileId}?access_token={Uri.EscapeDataString(token)}");
+        var request = new HttpRequestMessage(method ?? HttpMethod.Get, $"/api/storage/wopi/acme/files/{FileId}{path}?access_token={Uri.EscapeDataString(token)}");
+        if (@override is not null) request.Headers.Add("X-WOPI-Override", @override);
         request.Headers.Add("X-WOPI-TimeStamp", (timestamp ?? Now.UtcDateTime.Ticks).ToString(System.Globalization.CultureInfo.InvariantCulture));
         request.Headers.Add("X-WOPI-Proof", "c2lnbmVk");
         return request;
@@ -154,6 +155,161 @@ public sealed class WopiRoutes : IAsyncDisposable
     [InlineData("/api/storage/items/1", "", null)]
     public void TheCalledUrlIsRebuiltOnTheWopiBase(string path, string query, string? url) =>
         WopiProofs.CalledUrl("http://gateway/", path, query).ShouldBe(url);
+
+    private async Task<HttpClient> SignedAsync()
+    {
+        var client = await StartAsync();
+        _engine.VerifyProofAsync(Arg.Any<WopiProof>(), Arg.Any<CancellationToken>()).Returns(true);
+        return client;
+    }
+
+    private static HttpRequestMessage Save(string lockId, byte[] body, bool autosave = false)
+    {
+        var request = Call("tok", method: HttpMethod.Post, path: "/contents", @override: "PUT");
+        request.Headers.Add("X-WOPI-Lock", lockId);
+        request.Headers.Add("X-COOL-WOPI-IsAutosave", autosave ? "true" : "false");
+        request.Headers.Add("X-COOL-WOPI-Timestamp", "2026-12-02T16:00:00.000Z");
+        request.Content = new ByteArrayContent(body);
+        return request;
+    }
+
+    [Fact]
+    public async Task ASaveAnswersItsTimeAndVersion()
+    {
+        var client = await SignedAsync();
+        _sender.Send(Arg.Any<PutWopiFileCommand>(), Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<Result<WopiSaveAnswer>>(new WopiSaveAnswer(WopiSaveOutcome.Saved, "L1", "v2", "2026-12-02T16:01:00.000Z")));
+
+        var response = await client.SendAsync(Save("L1", [1, 2, 3], autosave: true), Ct);
+
+        ((int)response.StatusCode).ShouldBe(200);
+        response.Headers.GetValues("X-WOPI-ItemVersion").ShouldBe(["v2"]);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        json.RootElement.GetProperty("LastModifiedTime").GetString().ShouldBe("2026-12-02T16:01:00.000Z");
+        await _sender.Received(1).Send(Arg.Is<PutWopiFileCommand>(c => c.Id == FileId && c.Token == "tok" && c.Lock == "L1" && c.Length == 3
+            && c.Autosave && c.Timestamp == "2026-12-02T16:00:00.000Z"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ASaveWithTheWrongLockGetsTheCurrentOne()
+    {
+        var client = await SignedAsync();
+        _sender.Send(Arg.Any<PutWopiFileCommand>(), Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<Result<WopiSaveAnswer>>(new WopiSaveAnswer(WopiSaveOutcome.LockMismatch, "L1")));
+
+        var response = await client.SendAsync(Save("L2", [1]), Ct);
+
+        ((int)response.StatusCode).ShouldBe(409);
+        response.Headers.GetValues("X-WOPI-Lock").ShouldBe(["L1"]);
+    }
+
+    [Fact]
+    public async Task AStaleSaveIsCollaborasDocumentChanged()
+    {
+        var client = await SignedAsync();
+        _sender.Send(Arg.Any<PutWopiFileCommand>(), Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<Result<WopiSaveAnswer>>(new WopiSaveAnswer(WopiSaveOutcome.Stale, "L1")));
+
+        var response = await client.SendAsync(Save("L1", [1]), Ct);
+
+        ((int)response.StatusCode).ShouldBe(409);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        json.RootElement.GetProperty("COOLStatusCode").GetInt32().ShouldBe(1010);
+    }
+
+    [Fact]
+    public async Task LocksAreOperationsOnTheFile()
+    {
+        var client = await SignedAsync();
+        _sender.Send(Arg.Any<WopiLockCommand>(), Arg.Any<CancellationToken>())
+            .Returns(call => new ValueTask<Result<WopiLockAnswer>>(call.Arg<WopiLockCommand>().Operation switch
+            {
+                WopiLockOperation.GetLock => new WopiLockAnswer(true, "L1"),
+                WopiLockOperation.Lock => new WopiLockAnswer(false, "L1", "Locked by another editing session."),
+                _ => new WopiLockAnswer(true, "L3"),
+            }));
+
+        var get = await client.SendAsync(Call("tok", method: HttpMethod.Post, @override: "GET_LOCK"), Ct);
+        ((int)get.StatusCode).ShouldBe(200);
+        get.Headers.GetValues("X-WOPI-Lock").ShouldBe(["L1"]);
+
+        var locking = Call("tok", method: HttpMethod.Post, @override: "LOCK");
+        locking.Headers.Add("X-WOPI-Lock", "L2");
+        var refused = await client.SendAsync(locking, Ct);
+        ((int)refused.StatusCode).ShouldBe(409);
+        refused.Headers.GetValues("X-WOPI-Lock").ShouldBe(["L1"]);
+        refused.Headers.GetValues("X-WOPI-LockFailureReason").ShouldBe(["Locked by another editing session."]);
+
+        var relocking = Call("tok", method: HttpMethod.Post, @override: "LOCK");
+        relocking.Headers.Add("X-WOPI-Lock", "L3");
+        relocking.Headers.Add("X-WOPI-OldLock", "L1");
+        ((int)(await client.SendAsync(relocking, Ct)).StatusCode).ShouldBe(200);
+        await _sender.Received(1).Send(Arg.Is<WopiLockCommand>(c => c.Operation == WopiLockOperation.UnlockAndRelock && c.Lock == "L3" && c.OldLock == "L1"),
+            Arg.Any<CancellationToken>());
+
+        ((int)(await client.SendAsync(Call("tok", method: HttpMethod.Post, @override: "DELETE"), Ct)).StatusCode).ShouldBe(501);
+    }
+
+    [Fact]
+    public async Task SaveAsATakenNameOffersAFreeOneInUtf7()
+    {
+        var client = await SignedAsync();
+        _sender.Send(Arg.Any<PutRelativeWopiFileCommand>(), Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<Result<WopiRelativeAnswer>>(new WopiRelativeAnswer(WopiRelativeOutcome.NameTaken, ValidTarget: "تقرير (2).docx")));
+        var request = Call("tok", method: HttpMethod.Post, @override: "PUT_RELATIVE");
+        request.Headers.Add("X-WOPI-RelativeTarget", "+BioGQgYxBkoGMQ-.docx");
+        request.Content = new ByteArrayContent([1, 2]);
+
+        var response = await client.SendAsync(request, Ct);
+
+        ((int)response.StatusCode).ShouldBe(409);
+        response.Headers.GetValues("X-WOPI-ValidRelativeTarget").ShouldBe(["+BioGQgYxBkoGMQ- (2).docx"]);
+        await _sender.Received(1).Send(Arg.Is<PutRelativeWopiFileCommand>(c => c.RelativeTarget == "+BioGQgYxBkoGMQ-.docx" && c.SuggestedTarget == null
+            && !c.Overwrite && c.Length == 2), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SaveAsAnswersTheNewFilesAddress()
+    {
+        var client = await SignedAsync();
+        _sender.Send(Arg.Any<PutRelativeWopiFileCommand>(), Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<Result<WopiRelativeAnswer>>(new WopiRelativeAnswer(WopiRelativeOutcome.Created, "report.pdf",
+                new Uri("http://gateway/api/storage/wopi/acme/files/2?access_token=t"))));
+        var request = Call("tok", method: HttpMethod.Post, @override: "PUT_RELATIVE");
+        request.Headers.Add("X-WOPI-SuggestedTarget", ".pdf");
+        request.Content = new ByteArrayContent([1]);
+
+        var response = await client.SendAsync(request, Ct);
+
+        ((int)response.StatusCode).ShouldBe(200);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        json.RootElement.GetProperty("Name").GetString().ShouldBe("report.pdf");
+        json.RootElement.GetProperty("Url").GetString().ShouldBe("http://gateway/api/storage/wopi/acme/files/2?access_token=t");
+    }
+
+    [Fact]
+    public async Task ARenameAnswersTheNameWithoutItsExtension()
+    {
+        var client = await SignedAsync();
+        _sender.Send(Arg.Any<RenameWopiFileCommand>(), Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<Result<WopiRenameAnswer>>(new WopiRenameAnswer(WopiRenameOutcome.Renamed, "summary")));
+        var request = Call("tok", method: HttpMethod.Post, @override: "RENAME_FILE");
+        request.Headers.Add("X-WOPI-RequestedName", "summary");
+        request.Headers.Add("X-WOPI-Lock", "L1");
+
+        var response = await client.SendAsync(request, Ct);
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        json.RootElement.GetProperty("Name").GetString().ShouldBe("summary");
+        await _sender.Received(1).Send(Arg.Is<RenameWopiFileCommand>(c => c.RequestedName == "summary" && c.Lock == "L1"), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("report.docx", "report.docx")]
+    [InlineData("a+b.docx", "a+-b.docx")]
+    [InlineData("تقرير.docx", "+BioGQgYxBkoGMQ-.docx")]
+    [InlineData("\u263A", "+Jjo-")]
+    public void NamesGoBackInUtf7(string name, string header) => OfficeHeaders.ToUtf7(name).ShouldBe(header);
 
     private static WopiFileInfo Info() => new("report.docx", "owner-1", 10, "ana", "Ana", "v1", "2026-12-02T16:00:00.0000000Z",
         UserCanWrite: false, UserCanNotWriteRelative: true, UserCanRename: false, ReadOnly: true, SupportsLocks: false, SupportsGetLock: false,

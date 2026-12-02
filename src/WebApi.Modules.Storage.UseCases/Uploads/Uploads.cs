@@ -123,6 +123,9 @@ public sealed class CompleteUploadHandler(IStorageStore store, ItemAccess access
             if (existing.IsFolder) return Result<ItemDto>.Conflict($"'{existing.Name}' is a folder; it cannot be replaced by a file.");
             if (!(await access.RightsOnChildAsync(folder.Value, existing, ct)).HasFlag(StorageRights.CreateFiles))
                 return Result<ItemDto>.Forbidden(StorageMessages.Denied);
+            // The office editor's saves would overwrite (or lose) these bytes: not while a document is open for editing.
+            if (await store.WopiLockAsync(existing.Id, ct) is { } locked && !locked.IsExpired(now))
+                return Result<ItemDto>.Conflict($"'{existing.Name}' is open for editing in the office editor; try again when it is closed.");
             existing.AddVersion(version, me, now, scan);
             file = existing;
         }

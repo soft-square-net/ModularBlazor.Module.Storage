@@ -28,6 +28,17 @@ public sealed class FileVersion
         };
     }
 
+    /// <summary>New bytes for this version (an editor's autosave): see <see cref="Item.RewriteCurrentVersion"/>.</summary>
+    internal void Rewrite(string blobKey, long size, string by, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(blobKey) || blobKey.Length > BlobKeyLength) throw new DomainException("A version needs a blob.");
+        if (size < 0) throw new DomainException("A size cannot be negative.");
+        BlobKey = blobKey;
+        Size = size;
+        CreatedAt = now;
+        CreatedBy = by;
+    }
+
     internal FileVersion Numbered(int number) => new()
     {
         Number = number, BlobKey = BlobKey, Size = Size, ContentType = ContentType, CreatedAt = CreatedAt, CreatedBy = CreatedBy
