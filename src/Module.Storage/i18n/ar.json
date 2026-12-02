@@ -196,5 +196,15 @@
   "Keeps the name: the edited image becomes the file's new version (the old one stays in Previous versions).": "يحتفظ بالاسم: تصبح الصورة المحررة إصدارًا جديدًا من الملف (ويبقى القديم في الإصدارات السابقة).",
   "Save": "حفظ",
   "Save as a copy": "حفظ كنسخة",
-  "Cannot find \"{0}\". Check the spelling and try again.": "تعذر العثور على \"{0}\". تحقق من الإملاء وحاول مرة أخرى."
+  "Cannot find \"{0}\". Check the spelling and try again.": "تعذر العثور على \"{0}\". تحقق من الإملاء وحاول مرة أخرى.",
+  "Focal point": "نقطة التركيز",
+  "Back to editing": "العودة إلى التحرير",
+  "The point every crop of this image keeps in view (16:9, 4:3, 1:1, social cards, story posters).": "النقطة التي تبقى ظاهرة في كل قصّ لهذه الصورة (16:9 و4:3 و1:1 وبطاقات التواصل الاجتماعي وأغلفة القصص).",
+  "Click the part of the image that must stay in view when it is cropped. Arrow keys move the point.": "انقر الجزء الذي يجب أن يبقى ظاهرًا عند قصّ الصورة. تحرّك مفاتيح الأسهم النقطة.",
+  "Focal point: {0} across, {1} down": "نقطة التركيز: {0} أفقيًا، {1} رأسيًا",
+  "Save focal point": "حفظ نقطة التركيز",
+  "Reset to the centre": "إعادتها إلى المنتصف",
+  "Crops": "القصّات",
+  "The focal point is back in the centre.": "عادت نقطة التركيز إلى المنتصف.",
+  "Focal point saved.": "حُفظت نقطة التركيز."
 }
