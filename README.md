@@ -209,6 +209,33 @@ in the recycle bin is 404.
 
 `og:image` is the `1.91:1` crop at `1200x630`; JSON-LD `image` lists the 16:9, 4:3 and 1:1 crops.
 
+## Office editor
+
+Office documents (Word, Excel, PowerPoint, OpenDocument, PDF: whatever the engine's discovery lists) open in
+**Collabora Online** in the Explorer, over **WOPI**: Storage is the WOPI host, so the access lists, versions, virus scan
+and quota stay the only rules. **Phase 1 (this): read-only.** Editing, saving and Save as come next; see the design
+document for the plan.
+
+1. The Explorer asks `GET /office/capabilities` which extensions the editor opens; "Open" on one of them asks
+   `POST /items/{id}/office-session { hostOrigin, language }` (Read data, a clean file) for the editor's page and a WOPI
+   access token, and posts the token as a form into a frame (never in a URL).
+2. Collabora calls `GET /wopi/{tenant}/files/{id}` (CheckFileInfo) and `GET /wopi/{tenant}/files/{id}/contents`
+   (GetFile) with that token, server to server. Every call is checked: the engine's proof-key signature
+   (`X-WOPI-Proof`, at most 20 minutes old), the token (Data Protection, its own purpose, 10 hours by default; one
+   file, one tenant, one user), and the user's rights on the file **now**, so removing someone's access applies at once.
+
+| Setting (`Storage:Office:`) | Default | What it does |
+| --- | --- | --- |
+| `Url` | empty (off) | The editor as browsers reach it, e.g. `https://office.example.com` |
+| `InternalUrl` | `Url` | The editor as the replicas reach it (discovery), e.g. `http://collabora:9980` |
+| `WopiBaseUrl` | the request's host | What stands in front of `/api/storage` for the editor (goes into WOPISrc; Collabora's `aliasgroup1` must name it). One internal address, never a tenant's host |
+| `TokenLifetime` | `10:00:00` | How long an editing session's token works |
+| `VerifyProof` | `true` | Check Collabora's proof-key signature on every WOPI call |
+
+Collabora's own settings: `aliasgroup1` = `WopiBaseUrl`, `server_name` = `Url`'s host, `--o:net.frame_ancestors` = the
+client's origin, and a fonts volume with the press's Arabic fonts. The playground runs CODE on port 9980
+(`Playground:Office=off` leaves it out). CODE is for development; production needs a Collabora Online subscription.
+
 ## Settings
 
 The module's settings (defaults in the manifest, changed in the admin area) and the host's overrides

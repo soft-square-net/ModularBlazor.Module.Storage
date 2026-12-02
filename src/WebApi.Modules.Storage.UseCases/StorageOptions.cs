@@ -1,3 +1,5 @@
+using soft.square.net.WebApi.Modules.Storage.UseCases.Office;
+
 namespace soft.square.net.WebApi.Modules.Storage.UseCases;
 
 /// <summary>The module's settings (section "Storage"; defaults in the manifest, overridden by the admin).</summary>
@@ -56,6 +58,9 @@ public sealed class StorageOptions
 
     /// <summary>The virus scanner (section "Storage:ClamAV"): ClamAV's clamd, off until a host is set.</summary>
     public ClamAvSettings ClamAV { get; set; } = new();
+
+    /// <summary>The office editor (section "Storage:Office"): Collabora Online over WOPI, off until its address is set.</summary>
+    public OfficeSettings Office { get; set; } = new();
 
     /// <summary>Most items a single copy may create (a folder copies everything below it).</summary>
     public int MaxCopyItems { get; set; } = 10_000;

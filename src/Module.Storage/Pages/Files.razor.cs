@@ -57,6 +57,11 @@ public partial class Files : ComponentBase, IAsyncDisposable
             _editorPending = false;
             await CreateEditorAsync();
         }
+        if (_officePending)
+        {
+            _officePending = false;
+            await PostOfficeFormAsync();
+        }
         if (!firstRender) return;
         try
         {
@@ -363,8 +368,12 @@ public partial class Files : ComponentBase, IAsyncDisposable
                 if (folder is null || !request.TryGetProperty("files", out var files)) return false;
                 return await UploadAsync(folder.Id, files);
             case "open":
+                // One document the office editor opens: there. Anything else opens in a new tab, as before.
+                if (items is [var document] && await OpensInOfficeAsync(document)) await OpenOfficeAsync(document);
+                else await OpenFilesAsync(items, inline: true);
+                return null;
             case "download":
-                await OpenFilesAsync(items, inline: command == "open");
+                await OpenFilesAsync(items, inline: false);
                 return null;
             case "properties":
                 await CallAsync("toggleDetails", true);

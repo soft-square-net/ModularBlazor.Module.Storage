@@ -28,7 +28,12 @@ public sealed class StorageModule : IRuntimeModule
             ["Storage:RecycleBinDays"] = "30",
             ["Storage:SweepInterval"] = "01:00:00",
             ["Storage:PublicBaseUrl"] = "",
-            ["Storage:Local:Root"] = ""
+            ["Storage:Local:Root"] = "",
+            ["Storage:Office:Url"] = "",
+            ["Storage:Office:InternalUrl"] = "",
+            ["Storage:Office:WopiBaseUrl"] = "",
+            ["Storage:Office:TokenLifetime"] = "10:00:00",
+            ["Storage:Office:VerifyProof"] = "true"
         },
         Permissions = StoragePermissions.All
     };
