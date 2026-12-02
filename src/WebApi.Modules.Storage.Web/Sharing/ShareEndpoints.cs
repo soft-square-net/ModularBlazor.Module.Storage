@@ -103,15 +103,7 @@ public static class ShareEndpoints
             .WithName("Storage_OpenPublicFile");
     }
 
-    private static async Task<Results<T, ProblemHttpResult>> InTenantAsync<T>(HttpContext http, string tenantId,
-        Func<ISender, Task<Results<T, ProblemHttpResult>>> run) where T : IResult
-    {
-        var services = http.RequestServices;
-        var info = services.GetRequiredService<ITenantDirectory>().Find(tenantId);
-        var requested = services.GetRequiredService<ITenantContext>().TenantId;
-        if (info is not { IsActive: true } || requested is not null && !string.Equals(requested, info.Id, StringComparison.OrdinalIgnoreCase))
-            return TypedResults.Problem("Not found.", statusCode: StatusCodes.Status404NotFound);
-        await using var scope = services.CreateTenantScope(info);
-        return await run(scope.ServiceProvider.GetRequiredService<ISender>());
-    }
+    private static Task<Results<T, ProblemHttpResult>> InTenantAsync<T>(HttpContext http, string tenantId,
+        Func<ISender, Task<Results<T, ProblemHttpResult>>> run) where T : IResult =>
+        PublicScope.InTenantAsync(http, tenantId, run);
 }

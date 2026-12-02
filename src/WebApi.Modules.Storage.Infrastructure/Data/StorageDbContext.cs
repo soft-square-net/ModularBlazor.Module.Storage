@@ -7,6 +7,7 @@ using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.GroupAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ShareAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.UploadAggregate;
 
@@ -28,6 +29,7 @@ public sealed class StorageDbContext(DbContextOptions<StorageDbContext> options,
     public DbSet<ShareLink> ShareLinks => Set<ShareLink>();
     public DbSet<StoragePerson> People => Set<StoragePerson>();
     public DbSet<StorageEvent> Events => Set<StorageEvent>();
+    public DbSet<Rendition> Renditions => Set<Rendition>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {

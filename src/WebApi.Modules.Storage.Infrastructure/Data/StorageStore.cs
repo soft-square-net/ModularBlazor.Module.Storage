@@ -4,6 +4,7 @@ using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.Common;
 using soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ShareAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.AccessControl;
 using soft.square.net.WebApi.Modules.Storage.Core.UploadAggregate;
@@ -166,6 +167,30 @@ internal sealed class StorageStore(StorageDbContext db) : IStorageStore
 
     public async Task<IReadOnlyList<Item>> FilesWithBlobAsync(string blobKey, CancellationToken ct) =>
         await db.Items.Where(i => i.Kind == ItemKind.File && i.Versions.Any(v => v.BlobKey == blobKey)).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Item>> ItemsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        ids.Count == 0 ? [] : await db.Items.Where(i => ids.Contains(i.Id)).ToListAsync(ct);
+
+    public Task<Rendition?> RenditionAsync(string key, CancellationToken ct) => db.Renditions.FirstOrDefaultAsync(r => r.Id == key, ct);
+
+    public async Task<bool> TryAddRenditionAsync(Rendition rendition, CancellationToken ct)
+    {
+        db.Renditions.Add(rendition);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            db.Entry(rendition).State = EntityState.Detached;
+            if (await db.Renditions.AsNoTracking().AnyAsync(r => r.Id == rendition.Id, ct)) return false; // another request kept it first
+            throw;
+        }
+    }
+
+    public async Task<IReadOnlyList<Rendition>> RenditionsToCheckAsync(DateTimeOffset before, int take, CancellationToken ct) =>
+        await db.Renditions.Where(r => r.CheckedAt < before).OrderBy(r => r.CheckedAt).Take(take).ToListAsync(ct);
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 

@@ -1,21 +1,23 @@
 using Microsoft.Extensions.Logging;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
+using soft.square.net.WebApi.Modules.Storage.UseCases.Images;
 
 namespace soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 
 /// <summary>What one sweep of a tenant did.</summary>
-public sealed record SweepResult(int ItemsPurged, int BlobsDeleted, long BytesFreed, int UploadsExpired, int EventsRemoved = 0);
+public sealed record SweepResult(int ItemsPurged, int BlobsDeleted, long BytesFreed, int UploadsExpired, int EventsRemoved = 0, int RenditionsDeleted = 0);
 
 /// <summary>
 /// The current tenant's housekeeping, run by the sweeper every <see cref="StorageOptions.SweepInterval"/> (and by Storage
 /// admins on demand): items in the recycle bin longer than <see cref="StorageOptions.RecycleBinDays"/> are purged,
-/// unfinished uploads past their lifetime are aborted, blobs nobody uses any more are deleted from their stores, and events
+/// unfinished uploads past their lifetime are aborted, blobs nobody uses any more are deleted from their stores, image
+/// renditions of an old version (new bytes, a new focal point, a file gone) are deleted, and events
 /// older than <see cref="StorageOptions.EventRetentionDays"/> leave the feed.
 /// It works in batches, so a big backlog takes a few sweeps. Needs no caller.
 /// </summary>
 public sealed record SweepCommand : ICommand<Result<SweepResult>>;
 
-public sealed class SweepHandler(IStorageStore store, IBlobStores stores, Purger purger, TimeProvider clock, IOptions<StorageOptions> options,
+public sealed class SweepHandler(IStorageStore store, IBlobStores stores, Purger purger, RenditionSweeper renditions, TimeProvider clock, IOptions<StorageOptions> options,
     ILoggerFactory loggers) : ICommandHandler<SweepCommand, Result<SweepResult>>
 {
     private const int MaxBatches = 10;
@@ -58,9 +60,10 @@ public sealed class SweepHandler(IStorageStore store, IBlobStores stores, Purger
         if (uploads > 0) await store.SaveAsync(ct);
 
         var (blobs, bytes) = await purger.DeleteUnusedBlobsAsync(ct, MaxBatches);
+        var renditionsDeleted = await renditions.SweepAsync(ct, MaxBatches);
         var events = options.Value.EventRetentionDays > 0
             ? await store.DeleteEventsBeforeAsync(now.AddDays(-options.Value.EventRetentionDays), ct)
             : 0;
-        return new SweepResult(purged, blobs, bytes, uploads, events);
+        return new SweepResult(purged, blobs, bytes, uploads, events, renditionsDeleted);
     }
 }

@@ -5,6 +5,7 @@ using soft.square.net.WebApi.Modules.Storage.UseCases.Access;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Behaviors;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Events;
+using soft.square.net.WebApi.Modules.Storage.UseCases.Images;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Processing;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Sharing;
@@ -34,6 +35,8 @@ public static class ServiceConfigs
         services.AddScoped<Sharer>();
         services.AddScoped<ICallerProfile, CallerProfile>();
         services.AddScoped<ThumbnailLinks>();
+        services.AddScoped<ImageSources>();
+        services.AddScoped<RenditionSweeper>();
         services.AddScoped<IDomainEventHandler<ItemEvent>, ItemEventWriter>();
         services.AddHostedService<StorageSweeper>();
         services.AddSingleton<StorageWork>();
