@@ -1,10 +1,15 @@
-@attribute [ClientDialog(StorageDialogs.PickFiles, Title = "Choose files", MaxWidth = "720px")]
+@attribute [ClientDialog(StorageDialogs.PickFiles, Title = "Choose files", MaxWidth = "720px", Provides = new[] { PickerCapabilities.Asset })]
 
 @*
   Dialog "Module.Storage/pick-files" (see StorageDialogs.PickFiles): browse the files the user may read and choose one
   or more.
     parameters  { multiple?: bool, accept?: [string], folderId?: id, publicOnly?: bool }
-    result      { ids: [...], files: [{ id, name, size, contentType, version, folderId, publicUrl }] }
+    result      { ids: [...], items: [{ id, text, thumbnailUrl, url }],
+                  files: [{ id, name, size, contentType, version, folderId, publicUrl }] }
+  It provides "picker:asset" (PickerCapabilities.Asset), so callers can find it with IModuleDialogs.FindProvider and
+  PickAsync: the platform's PickerParameters (multiple, accept as one comma-separated string, publicOnly) are understood,
+  and ids + items are its PickerResult (text = the file name, url = the public address, thumbnailUrl = that address for
+  an image). accept may be a list or a comma-separated string. files stays for callers that want more.
 *@
 
 <div class="mud-dialog-content">
@@ -28,7 +33,7 @@
   [Inject] private IStringLocalizerFactory Texts { get; set; } = default!;
 
   /// <summary>The caller's parameters (web JSON).</summary>
-  private sealed record Parameters(bool? Multiple, List<string>? Accept, string? FolderId, bool? PublicOnly);
+  private sealed record Parameters(bool? Multiple, System.Text.Json.JsonElement? Accept, string? FolderId, bool? PublicOnly);
 
   private IStringLocalizer? _l;
   private IStringLocalizer L => _l ??= Texts.Create(typeof(StorageBrowser));
@@ -48,7 +53,23 @@
     _multiple = parameters?.Multiple == true;
     _publicOnly = parameters?.PublicOnly == true;
     _start = Guid.TryParse(parameters?.FolderId, out var start) ? start : null;
-    _accept = [.. (parameters?.Accept ?? []).Select(a => a.Trim()).Where(a => a.Length > 0)];
+    _accept = AcceptList(parameters?.Accept);
+  }
+
+  /// <summary>
+  /// accept as this dialog's list (["image/*", ".pdf"]) or as the platform picker's string, like an HTML accept
+  /// attribute ("image/*,.pdf").
+  /// </summary>
+  internal static List<string> AcceptList(System.Text.Json.JsonElement? accept)
+  {
+    IEnumerable<string?> values = accept switch
+    {
+      { ValueKind: System.Text.Json.JsonValueKind.Array } list => list.EnumerateArray()
+        .Where(a => a.ValueKind == System.Text.Json.JsonValueKind.String).Select(a => a.GetString()),
+      { ValueKind: System.Text.Json.JsonValueKind.String } text => (text.GetString() ?? "").Split(','),
+      _ => [],
+    };
+    return [.. values.Select(a => a?.Trim() ?? "").Where(a => a.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
   }
 
   private void FolderChanged(FolderView? folder) => _folder = folder;
@@ -106,6 +127,13 @@
   private void Done() => Dialog.Close(new
   {
     ids = _chosen.Select(c => c.File.Id.ToString()).ToArray(),
+    items = _chosen.Select(c => new
+    {
+      id = c.File.Id.ToString(),
+      text = c.File.Name,
+      thumbnailUrl = c.PublicUrl is not null && (c.File.ContentType ?? "").StartsWith("image/", StringComparison.OrdinalIgnoreCase) ? c.PublicUrl : null,
+      url = c.PublicUrl,
+    }).ToArray(),
     files = _chosen.Select(c => new
     {
       id = c.File.Id.ToString(),

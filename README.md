@@ -322,7 +322,7 @@ file's id and the snapshot: names change, the id does not.
 
 | Dialog | Parameters | Result |
 | --- | --- | --- |
-| `Module.Storage/pick-files` | `{ multiple?, accept?: [".pdf", "image/*", "text/plain"], folderId?, publicOnly? }` | `{ ids, files: [{ id, name, size, contentType, version, folderId, publicUrl }] }` |
+| `Module.Storage/pick-files` (provides `picker:asset`) | `{ multiple?, accept?: [".pdf", "image/*", "text/plain"] or "image/*,.pdf", folderId?, publicOnly? }` | `{ ids, items: [{ id, text, thumbnailUrl, url }], files: [{ id, name, size, contentType, version, folderId, publicUrl }] }` |
 | `Module.Storage/pick-folder` | `{ folderId?, rights?: "create" \| "read" }` (default `create`: the caller may add files) | `{ id, name, path: [{ id, name }], publicFolder }` |
 
 Files that are pending or infected cannot be chosen. `publicOnly` offers only files in public folders, and `publicUrl`
