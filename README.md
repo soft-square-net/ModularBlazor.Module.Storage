@@ -186,8 +186,10 @@ in the recycle bin is 404.
 
 - `{width}x{height}` is one of the sizes the info lists: the crop is chosen by the size (640x360 is 16:9, 640x427 the
   whole image above). Any other size is 404; nothing is upscaled.
-- `{format}` is one of `formats`: `webp` or `jpg` (`jpeg` works too). AVIF is not offered yet (ImageSharp has no AVIF
-  encoder); when it is, it appears in `formats`, so write `<source type="image/avif">` only when it is listed.
+- `{format}` is one of `formats`: `webp` or `jpg` (`jpeg` works too). **AVIF is not offered** (decided: ImageSharp has
+  no AVIF encoder, and a native one would not unload with the module): `.avif` answers 404. It may come later as an
+  optional encoder behind the `IImageRenderer` port, and then appears in `formats`, so write
+  `<source type="image/avif">` only when it is listed.
 - `{slug}` is free: lower case letters and digits of any script, single hyphens, at most 80 characters (`Renditions.Slug`
   makes one). Use the info's `slug` (from the file name) or one from the caption or headline. It never changes the
   bytes; other characters are 404.
