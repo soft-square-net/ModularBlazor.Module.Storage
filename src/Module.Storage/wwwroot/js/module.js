@@ -30,6 +30,7 @@ function connect(frame, origin, dotnet) {
           name = values.fileName;
           call('OnOfficeSavedAs', values.fileName);
         }
+        else if (values.success && values.result === 'exportas') call('OnOfficeExported'); // a copy (Export as PDF): the editor stays
         else if (values.success === false) call('OnOfficeSaveFailed', typeof values.result === 'string' ? values.result : null);
         break;
       case 'File_Rename':

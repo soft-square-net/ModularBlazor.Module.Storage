@@ -182,6 +182,10 @@ public partial class Files
         await CallAsync("refresh");
     }
 
+    /// <summary>The editor exported a copy (Export as PDF) next to the file: the folder shows it.</summary>
+    [JSInvokable]
+    public Task OnOfficeExported() => CallAsync("refresh");
+
     [JSInvokable]
     public async Task OnOfficeSaveFailed(string? reason) =>
         await MudTail.ToastAsync(string.IsNullOrWhiteSpace(reason) ? L["The document could not be saved under that name."].Value : reason, "error");
