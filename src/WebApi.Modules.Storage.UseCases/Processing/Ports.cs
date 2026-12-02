@@ -42,12 +42,18 @@ public static class BlobWrites
     /// <summary>Writes small bytes as one blob (a one-part upload: the same path on every store).</summary>
     public static async Task PutAsync(IBlobStore store, string key, string contentType, byte[] bytes, CancellationToken ct)
     {
+        using var data = new MemoryStream(bytes, writable: false);
+        await PutAsync(store, key, contentType, data, bytes.Length, ct);
+    }
+
+    /// <summary>Writes <paramref name="length"/> bytes of a stream as one blob (an office document the editor saves).</summary>
+    public static async Task PutAsync(IBlobStore store, string key, string contentType, Stream data, long length, CancellationToken ct)
+    {
         var upload = await store.StartUploadAsync(key, contentType, ct);
         try
         {
-            using var data = new MemoryStream(bytes, writable: false);
-            var receipt = await store.WritePartAsync(key, upload, 1, 0, data, bytes.Length, ct);
-            await store.CompleteUploadAsync(key, upload, receipt is null ? [] : [receipt], bytes.Length, ct);
+            var receipt = await store.WritePartAsync(key, upload, 1, 0, data, length, ct);
+            await store.CompleteUploadAsync(key, upload, receipt is null ? [] : [receipt], length, ct);
         }
         catch
         {

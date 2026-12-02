@@ -844,6 +844,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        await StopListeningToOfficeAsync();
         if (_editor is not null)
         {
             try

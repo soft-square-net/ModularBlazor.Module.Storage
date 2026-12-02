@@ -103,7 +103,7 @@ public sealed class OfficeHandlers
         result.Value.UserCanWrite.ShouldBeFalse();
         result.Value.ReadOnly.ShouldBeTrue();
         result.Value.PostMessageOrigin.ShouldBe("https://app.example.com");
-        result.Value.Version.ShouldBe($"{_file.Id:N}-1");
+        result.Value.Version.ShouldBe($"{_file.Id:N}-1-{Now.ToUnixTimeMilliseconds()}");
     }
 
     [Fact]

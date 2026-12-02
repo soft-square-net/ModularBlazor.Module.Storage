@@ -241,11 +241,21 @@
   <div class="st-modal st-editor st-office" role="dialog" aria-modal="true" aria-labelledby="st-office-title">
     <div class="st-row st-editor__bar">
       <h2 id="st-office-title" class="mud-typography mud-typography-h6 st-grow">@office.Name</h2>
-      <span class="st-muted st-small">@L["Read-only"]</span>
-      <button type="button" class="st-btn" @onclick="DownloadOfficeFileAsync">@L["Download"]</button>
+      @if (office.Editing)
+      {
+        <span class="st-muted st-small">@L["Changes are saved as you work"]</span>
+      }
+      else
+      {
+        <span class="st-muted st-small">@L["Read-only"]</span>
+      }
+      @if (!office.Switched)
+      {
+        <button type="button" class="st-btn" @onclick="DownloadOfficeFileAsync">@L["Download"]</button>
+      }
       <button type="button" class="st-btn st-btn--primary" @onclick="CloseOfficeAsync">@L["Close"]</button>
     </div>
-    <iframe name="st-office-frame" class="st-office__frame" title="@L["Document: {0}", office.Name]"
+    <iframe @ref="_officeFrame" name="st-office-frame" class="st-office__frame" title="@L["Document: {0}", office.Name]"
             allow="clipboard-read; clipboard-write; fullscreen"></iframe>
     @* WOPI: the access token is posted to the editor's page, never put in its address. *@
     <form @ref="_officeForm" method="post" target="st-office-frame" action="@office.Session.EditorUrl.AbsoluteUri" hidden>
@@ -253,6 +263,19 @@
       <input type="hidden" name="access_token_ttl" value="@office.Session.AccessTokenTtl" />
     </form>
   </div>
+  @if (_officeSaveAs is not null)
+  {
+    <div class="st-scrim st-scrim--top" @onclick="CancelOfficeSaveAs"></div>
+    <form class="st-modal st-modal--top" role="dialog" aria-modal="true" aria-labelledby="st-saveas-title" @onsubmit="SaveOfficeAsAsync">
+      <h2 id="st-saveas-title" class="mud-typography mud-typography-h6">@L["Save as"]</h2>
+      <label class="st-field">@L["Name"] <input class="st-input" @bind="_officeSaveAs" @bind:event="oninput" autofocus /></label>
+      <p class="st-muted st-small">@L["A new file in the same folder; the editor continues with it."]</p>
+      <div class="st-modal__buttons">
+        <button type="submit" class="st-btn st-btn--primary">@L["Save"]</button>
+        <button type="button" class="st-btn" @onclick="CancelOfficeSaveAs">@L["Cancel"]</button>
+      </div>
+    </form>
+  }
 }
 
 @if (_confirm is { } confirm)

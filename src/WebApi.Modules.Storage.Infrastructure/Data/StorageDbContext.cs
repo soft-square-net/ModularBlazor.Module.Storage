@@ -6,6 +6,7 @@ using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.GroupAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.OfficeAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ShareAggregate;
@@ -30,6 +31,7 @@ public sealed class StorageDbContext(DbContextOptions<StorageDbContext> options,
     public DbSet<StoragePerson> People => Set<StoragePerson>();
     public DbSet<StorageEvent> Events => Set<StorageEvent>();
     public DbSet<Rendition> Renditions => Set<Rendition>();
+    public DbSet<WopiLock> WopiLocks => Set<WopiLock>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {

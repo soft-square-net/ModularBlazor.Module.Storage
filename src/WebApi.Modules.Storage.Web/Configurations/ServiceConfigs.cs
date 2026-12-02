@@ -46,6 +46,7 @@ public static class ServiceConfigs
         services.AddSingleton<IDownloadTickets, DownloadTickets>();
         services.AddSingleton<IOfficeTickets, OfficeTickets>();
         services.AddScoped<WopiAccess>();
+        services.AddScoped<WopiWrites>();
 
         services.AddMediator(options =>
         {

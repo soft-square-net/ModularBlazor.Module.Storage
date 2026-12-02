@@ -213,8 +213,8 @@ in the recycle bin is 404.
 
 Office documents (Word, Excel, PowerPoint, OpenDocument, PDF: whatever the engine's discovery lists) open in
 **Collabora Online** in the Explorer, over **WOPI**: Storage is the WOPI host, so the access lists, versions, virus scan
-and quota stay the only rules. **Phase 1 (this): read-only.** Editing, saving and Save as come next; see the design
-document for the plan.
+and quota stay the only rules. A document opens **for editing** when the user has Write data on it (and the engine
+edits its type), otherwise **read-only**.
 
 1. The Explorer asks `GET /office/capabilities` which extensions the editor opens; "Open" on one of them asks
    `POST /items/{id}/office-session { hostOrigin, language }` (Read data, a clean file) for the editor's page and a WOPI
@@ -223,6 +223,20 @@ document for the plan.
    (GetFile) with that token, server to server. Every call is checked: the engine's proof-key signature
    (`X-WOPI-Proof`, at most 20 minutes old), the token (Data Protection, its own purpose, 10 hours by default; one
    file, one tenant, one user), and the user's rights on the file **now**, so removing someone's access applies at once.
+3. Editing: `POST /wopi/{tenant}/files/{id}` with `X-WOPI-Override` `LOCK` / `UNLOCK` / `REFRESH_LOCK` / `GET_LOCK`
+   (one lock per file, table `wopi_locks`, 30 minutes unless refreshed; people editing together share it),
+   `PUT_RELATIVE` (Save as, and the editor's exports: Create files on the folder; names in UTF-7) and `RENAME_FILE`
+   (the Explorer's rename right), and `POST .../contents` with `X-WOPI-Override: PUT` (PutFile: Write data, the lock,
+   the quota, at most `MaxFileSize`).
+4. Versions: an editing session's first save makes a new version; its **autosaves overwrite that version**, and a save
+   the user asks for (Collabora's `X-COOL-WOPI-IsAutosave: false`) closes it, so the history has one version per
+   deliberate save, not one per autosave. A save over a file that changed meanwhile (an upload) answers Collabora's
+   "document changed" (409, `COOLStatusCode` 1010) and the user chooses. Uploading over a file open for editing is
+   refused until it is closed.
+5. The page answers the editor's messages (WOPI PostMessage, `js/module.js`): it says it listens
+   (`Host_PostmessageReady`), so Collabora hands **Save As** to it (`UI_SaveAs`); the page asks for the name and sends
+   `Action_SaveAs`, the editor writes the new file (PutRelativeFile) and continues with it, and the page follows the new
+   name (and a rename's). `UI_Close` closes the editor.
 
 | Setting (`Storage:Office:`) | Default | What it does |
 | --- | --- | --- |
@@ -231,6 +245,7 @@ document for the plan.
 | `WopiBaseUrl` | the request's host | What stands in front of `/api/storage` for the editor (goes into WOPISrc; Collabora's `aliasgroup1` must name it). One internal address, never a tenant's host |
 | `TokenLifetime` | `10:00:00` | How long an editing session's token works |
 | `VerifyProof` | `true` | Check Collabora's proof-key signature on every WOPI call |
+| `MaxFileSize` | `104857600` (100 MiB) | The largest document the editor may save (also capped by `Storage:MaxFileSize`) |
 
 Collabora's own settings: `aliasgroup1` = `WopiBaseUrl`, `server_name` = `Url`'s host, `--o:net.frame_ancestors` = the
 client's origin, and a fonts volume with the press's Arabic fonts. The playground runs CODE on port 9980
