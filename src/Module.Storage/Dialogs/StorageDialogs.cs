@@ -15,6 +15,8 @@ public static class StorageDialogs
     /// Result <c>{ ids: [...], files: [{ id, name, size, contentType, version, folderId, publicUrl }] }</c>, ids as
     /// strings, in the order chosen; <c>publicUrl</c> is the file's public address when it is in a public folder, else null.
     /// Files that are not virus-checked yet (or infected) cannot be chosen.
+    /// It provides <c>picker:asset</c>: <c>accept</c> may also be one comma-separated string (the platform's
+    /// PickerParameters), and the result also has the platform's <c>items: [{ id, text, thumbnailUrl, url }]</c>.
     /// </summary>
     public const string PickFiles = "Module.Storage/pick-files";
 
