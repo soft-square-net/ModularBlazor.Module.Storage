@@ -123,7 +123,18 @@ if (office == "collabora")
     // Only the client (5070) may frame it. The first start pulls the image (about 1 GB).
     const string OfficeUrl = "http://localhost:9980";
     const string WopiBase = "http://host.docker.internal:5080";
+    // The CODE image has no WOPI proof key: without one Collabora signs nothing, its discovery has no <proof-key>, and
+    // the WebApi refuses every WOPI call (Storage:Office:VerifyProof is on). Give it a key of its own, made once and
+    // kept in playground/.data, so the proof check runs here as it does in production.
+    var proofKey = Path.Combine(builder.AppHostDirectory, ".data", "collabora", "proof_key");
+    if (!File.Exists(proofKey))
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(proofKey)!);
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        File.WriteAllText(proofKey, rsa.ExportRSAPrivateKeyPem()); // PKCS#1 PEM, as coolconfig generate-proof-key makes
+    }
     builder.AddContainer("collabora", "collabora/code", "26.04.5.2.1")
+        .WithBindMount(proofKey, "/etc/coolwsd/proof_key", isReadOnly: true)
         .WithHttpEndpoint(port: 9980, targetPort: 9980, name: "http")
         .WithEnvironment("aliasgroup1", WopiBase)
         .WithEnvironment("server_name", "localhost:9980")
