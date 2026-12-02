@@ -57,6 +57,11 @@ internal sealed class ImageSharpRenderer : IImageRenderer
                 if (spec.Format == RenditionFormat.Jpeg) x.BackgroundColor(Color.White);
             });
 
+            picture.Metadata.ExifProfile = null; // no camera, no GPS in published images
+            picture.Metadata.XmpProfile = null;
+            picture.Metadata.IptcProfile = null;
+            foreach (var frame in picture.Frames) frame.Metadata.ExifProfile = null;
+
             using var output = new MemoryStream();
             IImageEncoder encoder = spec.Format == RenditionFormat.Webp
                 ? new WebpEncoder { Quality = 80, SkipMetadata = true }
