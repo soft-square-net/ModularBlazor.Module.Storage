@@ -38,6 +38,8 @@ public static class ServiceConfigs
         services.AddScoped<ThumbnailLinks>();
         services.AddScoped<ImageSources>();
         services.AddScoped<RenditionSweeper>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Holds.TierMover>();
+        services.AddScoped<VersionPruner>();
         services.AddScoped<IDomainEventHandler<ItemEvent>, ItemEventWriter>();
         services.AddHostedService<StorageSweeper>();
         services.AddSingleton<StorageWork>();

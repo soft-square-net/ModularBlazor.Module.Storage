@@ -40,6 +40,12 @@ public sealed class BlobConnectionOptions
     /// <summary>S3: create a missing bucket on first use (development; production buckets are made by their owner).</summary>
     public bool CreateBucket { get; set; }
 
+    /// <summary>
+    /// S3: the storage class new objects get (STANDARD_IA, GLACIER_IR, ...; empty: the bucket's default). Use a class that
+    /// is read at once: the module never asks for an object to be restored first, so GLACIER and DEEP_ARCHIVE are refused.
+    /// </summary>
+    public string? StorageClass { get; set; }
+
     /// <summary>Local: the folder.</summary>
     public string? Root { get; set; }
 }

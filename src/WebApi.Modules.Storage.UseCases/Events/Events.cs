@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 
@@ -34,12 +35,54 @@ public sealed class GetEventsHandler(IStorageStore store, TimeProvider clock, IO
     }
 }
 
-/// <summary>Writes every <see cref="ItemEvent"/> to the outbox, in the save that raised it.</summary>
-public sealed class ItemEventWriter(IStorageStore store) : IDomainEventHandler<ItemEvent>
+/// <summary>
+/// Writes every <see cref="ItemEvent"/> to the feed, and publishes the ones other modules react to as platform
+/// integration events (<see cref="StorageIntegration"/>), both in the save that raised it.
+/// </summary>
+public sealed class ItemEventWriter(IStorageStore store, IIntegrationEvents? events = null) : IDomainEventHandler<ItemEvent>
 {
     public Task HandleAsync(ItemEvent domainEvent, CancellationToken cancellationToken)
     {
         store.Add(StorageEvent.From(domainEvent));
+        if (events is not null && StorageIntegration.TypeOf(domainEvent.Type) is { } type)
+            events.Publish(type, StorageIntegration.Data(domainEvent), $"item:{domainEvent.ItemId:D}");
         return Task.CompletedTask;
     }
 }
+
+/// <summary>
+/// The integration events Storage publishes (<c>storage.*.v1</c>), each with a <see cref="StorageItemChanged"/>. Only
+/// what other modules need: new versions, deletions and purges, holds and tiers. The feed (<c>GET /events</c>) has all.
+/// </summary>
+public static class StorageIntegration
+{
+    public const string FileVersioned = "storage.file-versioned.v1";
+    public const string ItemDeleted = "storage.item-deleted.v1";
+    public const string ItemRestored = "storage.item-restored.v1";
+    public const string ItemPurged = "storage.item-purged.v1";
+    public const string HoldChanged = "storage.hold-changed.v1";
+    public const string VersionsPruned = "storage.versions-pruned.v1";
+    public const string TierChanged = "storage.tier-changed.v1";
+
+    public static string? TypeOf(string feedType) => feedType switch
+    {
+        StorageEventTypes.Versioned => FileVersioned,
+        StorageEventTypes.Deleted => ItemDeleted,
+        StorageEventTypes.Restored => ItemRestored,
+        StorageEventTypes.Purged => ItemPurged,
+        StorageEventTypes.HoldPlaced or StorageEventTypes.HoldReleased => HoldChanged,
+        StorageEventTypes.VersionsPruned => VersionsPruned,
+        StorageEventTypes.Tiered => TierChanged,
+        _ => null
+    };
+
+    public static StorageItemChanged Data(ItemEvent e) =>
+        new(e.Type, e.ItemId, e.Kind.ToString(), e.Name, e.ParentId, e.FileVersion, e.By, e.At, e.Detail);
+}
+
+/// <summary>
+/// The data of every <c>storage.*.v1</c> event: <see cref="Change"/> is the feed's type (<c>hold.placed</c>,
+/// <c>hold.released</c>, <c>file.tiered</c>, ...), <see cref="Detail"/> as in the feed.
+/// </summary>
+public sealed record StorageItemChanged(string Change, Guid ItemId, string Kind, string Name, Guid? ParentId, int? FileVersion, string By,
+    DateTimeOffset At, string? Detail);

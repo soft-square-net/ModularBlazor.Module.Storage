@@ -14,7 +14,7 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Blobs;
 /// streams the object (without ranges).
 /// </summary>
 internal sealed class S3BlobStore(IAmazonS3 client, IAmazonS3 presigner, Protocol publicProtocol, string bucket, string prefix,
-    bool createBucket) : IBlobStore
+    bool createBucket, string? storageClass = null) : IBlobStore
 {
     public const int S3MinPartSize = 5 * 1024 * 1024;
 
@@ -27,7 +27,8 @@ internal sealed class S3BlobStore(IAmazonS3 client, IAmazonS3 presigner, Protoco
         await EnsureBucketAsync(ct);
         var started = await client.InitiateMultipartUploadAsync(new InitiateMultipartUploadRequest
         {
-            BucketName = bucket, Key = ObjectKey(key), ContentType = contentType
+            BucketName = bucket, Key = ObjectKey(key), ContentType = contentType,
+            StorageClass = storageClass is null ? null : S3StorageClass.FindValue(storageClass)
         }, ct);
         return started.UploadId;
     }
@@ -57,7 +58,11 @@ internal sealed class S3BlobStore(IAmazonS3 client, IAmazonS3 presigner, Protoco
         if (size == 0)
         {
             // S3 needs at least one part; an empty file is an empty object, and the multipart upload is dropped.
-            await client.PutObjectAsync(new PutObjectRequest { BucketName = bucket, Key = ObjectKey(key), InputStream = new MemoryStream([]) }, ct);
+            await client.PutObjectAsync(new PutObjectRequest
+            {
+                BucketName = bucket, Key = ObjectKey(key), InputStream = new MemoryStream([]),
+                StorageClass = storageClass is null ? null : S3StorageClass.FindValue(storageClass)
+            }, ct);
             await AbortUploadAsync(key, uploadId, ct);
             return;
         }

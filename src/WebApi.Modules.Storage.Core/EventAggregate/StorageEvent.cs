@@ -21,6 +21,14 @@ public static class StorageEventTypes
     public const string Purged = "item.purged";
     /// <summary>The virus scan of the current version finished; <see cref="StorageEvent.Detail"/> is "clean" or "infected: {threat}".</summary>
     public const string Scanned = "file.scanned";
+    /// <summary>A hold was placed on the file; <see cref="StorageEvent.Detail"/> is "{owner} {reference}" (and " v{n}" for one version).</summary>
+    public const string HoldPlaced = "hold.placed";
+    /// <summary>A hold was released; <see cref="StorageEvent.Detail"/> as for <see cref="HoldPlaced"/>.</summary>
+    public const string HoldReleased = "hold.released";
+    /// <summary>Earlier versions were pruned by the version retention; <see cref="StorageEvent.Detail"/> is their numbers.</summary>
+    public const string VersionsPruned = "file.versions-pruned";
+    /// <summary>The current version's bytes moved to another tier; <see cref="StorageEvent.Detail"/> is "{from} {to}" (Hot, Cool, Archive).</summary>
+    public const string Tiered = "file.tiered";
 }
 
 /// <summary>

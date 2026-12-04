@@ -16,6 +16,21 @@ public enum ThumbnailState
 }
 
 /// <summary>
+/// How fast and how dear a blob's bytes are: each tier is a placement of its own (a connection, a bucket, a prefix), so
+/// a tenant can keep old files in a cheaper bucket or storage class. Every tier is read at once (no restore to wait for).
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<StorageTier>))]
+public enum StorageTier
+{
+    /// <summary>The tenant's placement: where every new blob is written.</summary>
+    Hot,
+    /// <summary>Kept, read now and then (S3 STANDARD_IA, a MinIO tier).</summary>
+    Cool,
+    /// <summary>Kept for the record, rarely read (S3 GLACIER_IR); still read at once.</summary>
+    Archive
+}
+
+/// <summary>
 /// Bytes in the storage provider, by an immutable key (<c>t/{tenant}/{yyyy}/{MM}/{id}</c>). Copies of a file and its
 /// versions share blobs, so a blob counts the versions that use it; the garbage collector removes the ones nobody
 /// uses after the recycle bin is emptied. What is known about the bytes lives here too, once for every copy: the virus
@@ -44,6 +59,36 @@ public sealed class Blob : AggregateRoot<string>, ITenantOwned
     /// <summary>Images: the size of the upright picture (after the EXIF orientation), measured for renditions; null until then.</summary>
     public int? Width { get; private set; }
     public int? Height { get; private set; }
+
+    /// <summary>The tier the bytes are in (where <see cref="Location"/> points).</summary>
+    public StorageTier Tier { get; private set; }
+    /// <summary>A move asked for and not done yet: the mover copies the bytes there, then forgets the old copy.</summary>
+    public StorageTier? TargetTier { get; private set; }
+    public DateTimeOffset? TierChangedAt { get; private set; }
+    /// <summary>Concurrency token of the mover: a move and a purge never both decide where the bytes are.</summary>
+    public int Moves { get; private set; }
+
+    /// <summary>Asks for the bytes to be moved to <paramref name="tier"/>; asking for the tier they are in cancels a move.</summary>
+    /// <returns>Whether something is (still) to be done.</returns>
+    public bool RequestTier(StorageTier tier)
+    {
+        TargetTier = tier == Tier ? null : tier;
+        return TargetTier is not null;
+    }
+
+    /// <summary>The mover copied the bytes (and the thumbnail) to <paramref name="location"/>; the old copy can go.</summary>
+    /// <returns>Where the bytes were before.</returns>
+    public string MovedTo(string location, StorageTier tier, DateTimeOffset now)
+    {
+        if (location.Length > LocationLength) throw new DomainException("The storage location is too long.");
+        var old = Location ?? "";
+        Location = location.Length == 0 ? null : location;
+        Tier = tier;
+        TargetTier = TargetTier == tier ? null : TargetTier;
+        TierChangedAt = now;
+        Moves++;
+        return old;
+    }
 
     /// <summary>Where the thumbnail is (same store), when <see cref="Thumbnail"/> is <see cref="ThumbnailState.Ready"/>.</summary>
     public string ThumbnailKey => Id + ".thumb.webp";

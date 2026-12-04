@@ -1,6 +1,7 @@
 using Carter;
 using soft.square.net.WebApi.Modules.Storage.Web.Access;
 using soft.square.net.WebApi.Modules.Storage.Web.Events;
+using soft.square.net.WebApi.Modules.Storage.Web.Holds;
 using soft.square.net.WebApi.Modules.Storage.Web.Images;
 using soft.square.net.WebApi.Modules.Storage.Web.Items;
 using soft.square.net.WebApi.Modules.Storage.Web.Office;
@@ -14,6 +15,7 @@ namespace soft.square.net.WebApi.Modules.Storage.Web;
 /// needs <c>storage.access</c> or <c>storage.admin</c>, except the signed download links, share links, public folders and their image renditions
 /// (anonymous: the signature, the link or the folder is the authorization), the office editor's WOPI calls (anonymous: the
 /// session's access token and the editor's signature), group administration (<c>storage.admin</c>)
+/// the files' lifecycle (holds and tiers: <c>storage.lifecycle</c> for other modules' services, or Storage users who may read the file)
 /// and the event feed (<c>storage.events</c>, for workflow services, or <c>storage.admin</c>).
 /// </summary>
 public sealed class StorageRoutes : ICarterModule
@@ -33,6 +35,8 @@ public sealed class StorageRoutes : ICarterModule
         var admins = storage.MapGroup("").RequirePermission(StoragePermissions.Admin);
         AccessEndpoints.MapAdmin(admins);
         ItemEndpoints.MapAdmin(admins);
+
+        HoldEndpoints.Map(storage.MapGroup("").RequirePermission(StoragePermissions.Access, StoragePermissions.Admin, StoragePermissions.Lifecycle));
 
         EventEndpoints.Map(storage.MapGroup("").RequirePermission(StoragePermissions.Events, StoragePermissions.Admin));
 

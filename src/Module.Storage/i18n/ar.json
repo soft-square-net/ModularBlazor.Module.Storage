@@ -214,5 +214,19 @@
   "A new file in the same folder; the editor continues with it.": "ملف جديد في المجلد نفسه، ويتابع المحرّر العمل عليه.",
   "The document could not be saved under that name.": "تعذّر حفظ المستند بهذا الاسم.",
   "Download": "تنزيل",
-  "Document: {0}": "المستند: {0}"
+  "Document: {0}": "المستند: {0}",
+  "Storage tier": "طبقة التخزين",
+  "Hot": "ساخنة",
+  "Cool": "باردة",
+  "Archive": "أرشيف",
+  "{0} → {1}": "{0} ← {1}",
+  "on hold": "محتجز",
+  "Holds": "الاحتجازات",
+  "This file cannot be deleted while it is on hold.": "لا يمكن حذف هذا الملف ما دام محتجزًا.",
+  "Held by": "محتجز بواسطة",
+  "Reference": "المرجع",
+  "Reason": "السبب",
+  "Since": "منذ",
+  "legal hold": "احتجاز قانوني",
+  "all": "الكل"
 }
