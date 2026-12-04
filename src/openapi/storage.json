@@ -157,6 +157,40 @@
         }
       }
     },
+    "/api/storage/items/batch": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Several items with your rights on each (at most 200); items you cannot read the attributes of are left out.",
+        "operationId": "Storage_GetItems",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetItemsQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/folders": {
       "post": {
         "tags": [
@@ -2069,6 +2103,21 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "GetItemsQuery": {
+        "required": [
+          "ids"
+        ],
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

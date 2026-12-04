@@ -31,6 +31,11 @@ public static class ItemEndpoints
             .WithName("Storage_GetItem")
             .WithSummary("An item's properties, path and versions (Read attributes).");
 
+        app.MapPost("/items/batch", async (GetItemsQuery query, ISender sender, CancellationToken ct) =>
+                (await sender.Send(query, ct)).ToOkResult())
+            .WithName("Storage_GetItems")
+            .WithSummary("Several items with your rights on each (at most 200); items you cannot read the attributes of are left out.");
+
         app.MapPost("/folders", async (CreateFolderCommand command, ISender sender, CancellationToken ct) =>
                 (await sender.Send(command, ct)).ToCreatedResult(f => $"items/{f.Id}"))
             .WithName("Storage_CreateFolder")

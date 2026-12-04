@@ -123,3 +123,31 @@ public class RenameAndDeleteHandle
         theirs.IsDeleted.ShouldBeFalse();
     }
 }
+
+public class GetItemsHandlerHandle
+{
+    [Fact]
+    public async Task LeavesOutItemsTheCallerCannotReadAndUnknownIds()
+    {
+        var f = new HandlerFixture();
+        var root = f.Put(Root(Allow(PrincipalKind.Everyone, null, StorageRights.Modify)));
+        var mine = f.Put(File(root, "mine.jpg", by: "ana"));
+        var theirs = f.Put(File(root, "theirs.jpg"));
+        Set(theirs, false); // no entries, not inherited: nobody but its owner and admins
+
+        var result = await new GetItemsHandler(f.Access).Handle(new GetItemsQuery([mine.Id, theirs.Id, Guid.NewGuid(), mine.Id]), Ct);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Select(i => i.Name).ShouldBe(["mine.jpg"]);
+        ((StorageRights)result.Value[0].Rights).HasFlag(StorageRights.WriteExtendedAttributes).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RefusesTooManyIds()
+    {
+        var f = new HandlerFixture();
+        var ids = Enumerable.Range(0, GetItemsQuery.MaxIds + 1).Select(_ => Guid.NewGuid()).ToList();
+
+        (await new GetItemsHandler(f.Access).Handle(new GetItemsQuery(ids), Ct)).Status.ShouldBe(ResultStatus.Invalid);
+    }
+}
