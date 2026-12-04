@@ -215,6 +215,8 @@
   "The document could not be saved under that name.": "تعذّر حفظ المستند بهذا الاسم.",
   "Download": "تنزيل",
   "Document: {0}": "المستند: {0}",
+  "{0} files uploaded.": "تم رفع {0} من الملفات.",
+  "Not now": "ليس الآن",
   "Storage tier": "طبقة التخزين",
   "Hot": "ساخنة",
   "Cool": "باردة",
