@@ -15,10 +15,21 @@ public static class StoragePermissions
     /// <summary>Read the event feed (GET /events): for workflow services (Elsa), which react to files without opening them.</summary>
     public const string Events = "storage.events";
 
+    /// <summary>
+    /// Place and release holds, and move files between tiers: for the services of other modules (Content pins the files
+    /// of published posts, Archiving keeps its snapshots and moves old media), which never open the files themselves.
+    /// </summary>
+    public const string Lifecycle = "storage.lifecycle";
+
+    /// <summary>Release legal holds (placing one needs <see cref="Lifecycle"/> or <see cref="Admin"/>).</summary>
+    public const string LegalHolds = "storage.legal-holds";
+
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(Access, "Use Storage: your home folder, and the folders and files their access lists open to you."),
         new(Admin, "Administer Storage: full control of every folder and file, regardless of their access lists, and Storage groups."),
-        new(Events, "Read Storage's event feed (what was created, changed, moved, deleted or scanned, with names but no content): for workflow services.")
+        new(Events, "Read Storage's event feed (what was created, changed, moved, deleted or scanned, with names but no content): for workflow services."),
+        new(Lifecycle, "Place and release holds on files and move files between storage tiers: for the services of other modules (Content, Archiving)."),
+        new(LegalHolds, "Release legal holds on files.")
     ];
 }

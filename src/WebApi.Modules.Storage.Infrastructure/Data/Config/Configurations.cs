@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using soft.square.net.WebApi.Modules.Storage.Core.AccessControl;
@@ -106,7 +107,11 @@ public sealed class BlobConfiguration : IEntityTypeConfiguration<Blob>
         blob.Property(b => b.Scan).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength).HasDefaultValue(ScanStatus.Clean);
         blob.Property(b => b.Thumbnail).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength).HasDefaultValue(ThumbnailState.None);
         blob.Property(b => b.Threat).HasMaxLength(Blob.ThreatLength);
+        blob.Property(b => b.Tier).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength).HasDefaultValue(StorageTier.Hot);
+        blob.Property(b => b.TargetTier).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        blob.Property(b => b.Moves).IsConcurrencyToken();
         // The processor's queues.
+        blob.HasIndex(b => b.TargetTier);
         blob.HasIndex(b => b.Scan);
         blob.HasIndex(b => b.Thumbnail);
     }
@@ -197,5 +202,20 @@ public sealed class StoragePersonConfiguration : IEntityTypeConfiguration<Storag
         person.Property(p => p.Email).HasMaxLength(StoragePerson.EmailLength);
         person.Property(p => p.SearchKey).HasMaxLength(StoragePerson.NameLength + StoragePerson.EmailLength + 1);
         person.HasIndex(p => new { p.TenantId, p.UserId }).IsUnique();
+    }
+}
+
+public sealed class HoldConfiguration : IEntityTypeConfiguration<Hold>
+{
+    public void Configure(EntityTypeBuilder<Hold> hold)
+    {
+        hold.ToTable("holds");
+        hold.Property(h => h.Id).ValueGeneratedNever();
+        hold.Property(h => h.Owner).HasMaxLength(Hold.OwnerLength);
+        hold.Property(h => h.Reference).HasMaxLength(Hold.ReferenceLength);
+        hold.Property(h => h.Reason).HasMaxLength(Hold.ReasonLength);
+        hold.Property(h => h.CreatedBy).HasMaxLength(Item.UserIdLength);
+        hold.HasIndex(h => h.ItemId);
+        hold.HasIndex(h => new { h.Owner, h.Reference });
     }
 }

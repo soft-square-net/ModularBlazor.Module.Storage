@@ -1486,6 +1486,232 @@
         }
       }
     },
+    "/api/storage/items/{id}/holds": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "A file's holds: who keeps it (an owner module and its reference), for which version, and why.",
+        "operationId": "Storage_GetHolds",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HoldDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Hold a file (or one version) so it is not deleted, purged or pruned (storage.lifecycle); the same owner, reference and version again answers the hold already there.",
+        "operationId": "Storage_PlaceHold",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceHoldRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/holds/{id}": {
+      "delete": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Release a hold (storage.lifecycle; a legal hold needs storage.legal-holds).",
+        "operationId": "Storage_ReleaseHold",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/holds/release": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Release every hold an owner placed for a reference, on any file; answers how many (legal holds stay unless you may release them).",
+        "operationId": "Storage_ReleaseHolds",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseHoldsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/tiers": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The storage tiers this tenant can use: Hot, and Cool and Archive when configured.",
+        "operationId": "Storage_GetTiers",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TiersDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/items/{id}/tiers": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Where a file's versions are kept (Hot, Cool, Archive), and moves under way.",
+        "operationId": "Storage_GetFileTiers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FileTierDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/items/tier": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Move files' bytes to a tier (storage.lifecycle), in the background; the files stay readable.",
+        "operationId": "Storage_SetTier",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTierRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/events": {
       "get": {
         "tags": [
@@ -2042,6 +2268,38 @@
           }
         }
       },
+      "FileTierDto": {
+        "required": [
+          "itemId",
+          "version",
+          "tier",
+          "moving"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/StorageTier"
+          },
+          "moving": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StorageTier"
+              }
+            ]
+          }
+        }
+      },
       "FocalPointRequest": {
         "required": [
           "x",
@@ -2181,6 +2439,59 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "HoldDto": {
+        "required": [
+          "id",
+          "itemId",
+          "fileVersion",
+          "owner",
+          "reference",
+          "reason",
+          "legal",
+          "createdAt",
+          "createdBy"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "legal": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
           }
         }
       },
@@ -2565,6 +2876,40 @@
           }
         }
       },
+      "PlaceHoldRequest": {
+        "required": [
+          "fileVersion",
+          "owner",
+          "reference",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "fileVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "legal": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "PrincipalKind": {
         "enum": [
           "User",
@@ -2626,6 +2971,21 @@
           }
         }
       },
+      "ReleaseHoldsRequest": {
+        "required": [
+          "owner",
+          "reference"
+        ],
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          }
+        }
+      },
       "RenameRequest": {
         "required": [
           "name",
@@ -2659,6 +3019,59 @@
             }
           }
         }
+      },
+      "Result": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/Result"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ResultStatus"
+          },
+          "isSuccess": {
+            "type": "boolean"
+          },
+          "successMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "correlationId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "location": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "validationErrors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            }
+          }
+        }
+      },
+      "ResultStatus": {
+        "type": "integer"
       },
       "Roots": {
         "required": [
@@ -2736,6 +3149,29 @@
         "properties": {
           "public": {
             "type": "boolean"
+          }
+        }
+      },
+      "SetTierRequest": {
+        "required": [
+          "itemIds",
+          "tier"
+        ],
+        "type": "object",
+        "properties": {
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "tier": {
+            "$ref": "#/components/schemas/StorageTier"
+          },
+          "currentVersionOnly": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -3102,6 +3538,14 @@
           }
         }
       },
+      "StorageTier": {
+        "enum": [
+          "Hot",
+          "Cool",
+          "Archive"
+        ],
+        "type": "string"
+      },
       "StorageUsage": {
         "required": [
           "used",
@@ -3165,6 +3609,25 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "versionsPruned": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        }
+      },
+      "TiersDto": {
+        "required": [
+          "available"
+        ],
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageTier"
+            }
           }
         }
       },
@@ -3212,6 +3675,35 @@
             "format": "date-time"
           }
         }
+      },
+      "ValidationError": {
+        "type": "object",
+        "properties": {
+          "identifier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errorMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/ValidationSeverity"
+          }
+        }
+      },
+      "ValidationSeverity": {
+        "type": "integer"
       },
       "VersionDto": {
         "required": [

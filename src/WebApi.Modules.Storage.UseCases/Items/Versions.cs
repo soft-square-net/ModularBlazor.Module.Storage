@@ -38,6 +38,8 @@ public sealed class DeleteVersionHandler(IStorageStore store, ItemAccess access,
         var item = reached.Value.Item;
         if (item.IsFolder || item.Versions.All(v => v.Number != command.Number)) return Result<ItemDetail>.NotFound($"'{item.Name}' has no version {command.Number}.");
 
+        if ((await store.HoldsOfAsync([item.Id], ct)).Any(h => h.Keeps(command.Number)))
+            return Result<ItemDetail>.Conflict(Holds.HoldGuard.VersionKept(item.Name, command.Number));
         var removed = item.RemoveVersion(command.Number, caller.UserId, caller.Now);
         await purger.ReleaseAsync(removed.BlobKey, ct); // saves the item too
         await purger.DeleteUnusedBlobsAsync(ct);

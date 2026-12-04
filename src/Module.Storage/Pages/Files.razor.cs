@@ -508,6 +508,8 @@ public partial class Files : ComponentBase, IAsyncDisposable
 
     private Picked? _versionsOf;
     private IReadOnlyList<VersionDto> _versions = [];
+    private IReadOnlyDictionary<int, FileTierDto> _tiers = new Dictionary<int, FileTierDto>();
+    private IReadOnlyList<HoldDto> _holds = [];
     private bool _versionsBusy;
 
     /// <summary>Opens "Previous versions" for a file: every kept version, newest first; open, restore or delete one.</summary>
@@ -515,9 +517,33 @@ public partial class Files : ComponentBase, IAsyncDisposable
     {
         _versionsOf = file;
         _versions = [];
+        _tiers = new Dictionary<int, FileTierDto>();
+        _holds = [];
         StateHasChanged();
         await VersionsDoAsync(() => Api.GetItemAsync(file.Id));
     }
+
+    /// <summary>Where each version's bytes are kept and who holds the file: shown in "Previous versions"; nothing when the server has no answer.</summary>
+    private async Task LoadLifecycleAsync(Guid id)
+    {
+        try
+        {
+            _tiers = (await Api.GetFileTiersAsync(id)).ToDictionary(t => t.Version);
+            _holds = [.. await Api.GetHoldsAsync(id)];
+        }
+        catch (Exception ex) when (ex is StorageApiException or HttpRequestException)
+        {
+            _tiers = new Dictionary<int, FileTierDto>();
+            _holds = [];
+        }
+    }
+
+    private string TierText(int version) => _tiers.TryGetValue(version, out var t)
+        ? t.Moving is { } moving ? L["{0} → {1}", L[t.Tier.ToString()], L[moving.ToString()]].Value : L[t.Tier.ToString()].Value
+        : "";
+
+    /// <summary>Whether a hold keeps this version (a whole-file hold keeps them all).</summary>
+    private bool IsHeld(int version) => _holds.Any(h => h.FileVersion is null || h.FileVersion == version);
 
     private Task RestoreVersionAsync(int number) => VersionsDoAsync(() => Api.RestoreVersionAsync(_versionsOf!.Id, number), refresh: true);
 
@@ -550,6 +576,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         {
             var detail = await call();
             _versions = detail.Versions.OrderByDescending(v => v.Number).ToList();
+            await LoadLifecycleAsync(detail.Item.Id);
             if (refresh) await CallAsync("refresh");
         }
         catch (Exception ex) when (ex is StorageApiException or HttpRequestException)

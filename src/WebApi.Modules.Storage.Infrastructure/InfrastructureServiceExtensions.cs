@@ -25,6 +25,7 @@ public static class InfrastructureServiceExtensions
     public static IServiceCollection AddInfrastructureServices(this IServiceCollection services, IConfiguration settings)
     {
         services.AddTenantDbContext<StorageDbContext>();
+        services.AddIntegrationEvents<StorageDbContext>(o => o.Source = "storage");
         services.AddScoped<IStorageStore, StorageStore>();
 
         services.Configure<LocalBlobOptions>(settings.GetSection("Storage:Local"));

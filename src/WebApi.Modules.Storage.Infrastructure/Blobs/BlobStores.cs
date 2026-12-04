@@ -36,10 +36,20 @@ internal sealed class BlobStores(IOptions<LocalBlobOptions> local, IOptions<Blob
             case BlobConnectionKind.S3:
                 if (string.IsNullOrWhiteSpace(bucket)) throw new InvalidOperationException($"No bucket for the storage connection '{name}'.");
                 var (client, presigner, protocol) = _clients.GetOrAdd(name, _ => Clients(connection));
-                return new S3BlobStore(client, presigner, protocol, bucket, prefix, connection.CreateBucket);
+                return new S3BlobStore(client, presigner, protocol, bucket, prefix, connection.CreateBucket, StorageClassOf(name, connection.StorageClass));
             default:
                 throw new InvalidOperationException($"Unknown kind of storage connection '{name}'.");
         }
+    }
+
+    /// <summary>The connection's storage class, when it has one that is read at once; the classes that need a restore are refused.</summary>
+    internal static string? StorageClassOf(string name, string? storageClass)
+    {
+        if (string.IsNullOrWhiteSpace(storageClass)) return null;
+        var value = storageClass.Trim().ToUpperInvariant();
+        if (value is "GLACIER" or "DEEP_ARCHIVE")
+            throw new InvalidOperationException($"The storage connection '{name}' uses {value}, whose objects must be restored before they are read; use GLACIER_IR or STANDARD_IA.");
+        return value;
     }
 
     private static (AmazonS3Client, AmazonS3Client, Protocol) Clients(BlobConnectionOptions connection)

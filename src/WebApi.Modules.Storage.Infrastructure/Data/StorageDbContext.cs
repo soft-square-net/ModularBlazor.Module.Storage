@@ -5,6 +5,7 @@ using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.GroupAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.OfficeAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
@@ -23,6 +24,9 @@ public sealed class StorageDbContext(DbContextOptions<StorageDbContext> options,
 {
     protected override string Schema => "storage";
 
+    /// <summary>Maps the platform's integration outbox and inbox: Storage publishes <c>storage.*.v1</c> events (see <c>StorageIntegration</c>).</summary>
+    protected override bool UsesIntegrationEvents => true;
+
     public DbSet<Item> Items => Set<Item>();
     public DbSet<StorageGroup> Groups => Set<StorageGroup>();
     public DbSet<Blob> Blobs => Set<Blob>();
@@ -32,6 +36,7 @@ public sealed class StorageDbContext(DbContextOptions<StorageDbContext> options,
     public DbSet<StorageEvent> Events => Set<StorageEvent>();
     public DbSet<Rendition> Renditions => Set<Rendition>();
     public DbSet<WopiLock> WopiLocks => Set<WopiLock>();
+    public DbSet<Hold> Holds => Set<Hold>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {

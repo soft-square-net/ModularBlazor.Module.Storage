@@ -331,6 +331,37 @@ public sealed class Item : AggregateRoot<Guid>, ITenantOwned
         return old;
     }
 
+    /// <summary>
+    /// The version retention: removes earlier versions beyond the newest <paramref name="keepNewest"/> (the current one
+    /// counts; 0: no limit), and those replaced before <paramref name="replacedBefore"/> (null: no limit). Never the
+    /// current version, never a held one (<paramref name="isHeld"/>). Returns the removed versions: their blobs lose a reference.
+    /// </summary>
+    public IReadOnlyList<FileVersion> PruneVersions(int keepNewest, DateTimeOffset? replacedBefore, Func<int, bool> isHeld, DateTimeOffset now)
+    {
+        if (IsFolder || IsDeleted) return [];
+        var newestFirst = _versions.OrderByDescending(v => v.Number).ToList();
+        var removed = new List<FileVersion>();
+        for (var i = 0; i < newestFirst.Count; i++)
+        {
+            var version = newestFirst[i];
+            if (version.Number == CurrentVersion || isHeld(version.Number)) continue;
+            var replacedAt = i > 0 ? newestFirst[i - 1].CreatedAt : now;
+            if ((keepNewest > 0 && i >= keepNewest) || (replacedBefore is { } cutoff && replacedAt < cutoff)) removed.Add(version);
+        }
+        if (removed.Count == 0) return removed;
+        foreach (var version in removed) _versions.Remove(version);
+        Version++;
+        Happened(StorageEventTypes.VersionsPruned, "system", now,
+            string.Join(',', removed.Select(v => v.Number.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        return removed;
+    }
+
+    /// <summary>
+    /// Records something that happened to the file without changing it (a hold placed or released, its bytes moved to
+    /// another tier), for the event feed and the integration events.
+    /// </summary>
+    public void Noted(string type, string by, DateTimeOffset now, string? detail = null) => Happened(type, by, now, detail);
+
     private FileVersion VersionOf(int number)
     {
         if (IsFolder) throw new DomainException("Folders have no versions.");

@@ -19,6 +19,16 @@ public sealed class StorageCaller(IAccessScopes access, IReadRepository<StorageG
     public async Task<bool> IsAdminAsync(CancellationToken ct) =>
         _isAdmin ??= await access.HasPermissionAsync(StoragePermissions.Admin, ct);
 
+    /// <summary>Whether the caller holds a platform permission (in the tenant).</summary>
+    public Task<bool> HasPermissionAsync(string permission, CancellationToken ct) => access.HasPermissionAsync(permission, ct);
+
+    /// <summary>
+    /// Whether the caller manages files' lifecycle (holds, tiers) without opening them: <c>storage.lifecycle</c>, or a
+    /// Storage admin. Such callers skip the access lists for these operations only.
+    /// </summary>
+    public async Task<bool> ManagesLifecycleAsync(CancellationToken ct) =>
+        await IsAdminAsync(ct) || await access.HasPermissionAsync(StoragePermissions.Lifecycle, ct);
+
     /// <summary>The caller's rights on the last item of <paramref name="chain"/> (full control for Storage admins).</summary>
     public async Task<StorageRights> RightsAsync(IReadOnlyList<Item> chain, CancellationToken ct)
     {
