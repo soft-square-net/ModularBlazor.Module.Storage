@@ -18,6 +18,16 @@
   {
     <p class="st-muted">@L["Loading…"]</p>
   }
+  @if (_searches.Count > 0 && !_loading && _error is null)
+  {
+    <div class="st-toolbar">
+      @foreach (var search in _searches)
+      {
+        var s = search;
+        <button type="button" class="st-btn" @onclick="() => SearchAsync(s)">@(s.Title ?? s.Id)</button>
+      }
+    </div>
+  }
   @if (_uploaded is { } uploaded)
   {
     <div class="st-banner" role="status">

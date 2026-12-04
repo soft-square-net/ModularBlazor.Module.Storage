@@ -45,6 +45,10 @@ public static class StorageDialogs
 /// key = the Storage file id) adds rows to the details pane: the explorer resolves the listed files' ids, and each
 /// item's <c>extra["rows"]</c> is a JSON array <c>[{ "label": "…", "value": "…" }]</c> in the request's language.
 /// Rows with an empty value are not shown.</item>
+/// <item><see cref="Search"/>: a dialog that provides this capability (Module.Media's search by keywords and
+/// descriptions) becomes a button above the explorer, titled by its <c>Title</c>. It is opened with
+/// <c>{ folderId }</c>, the open folder (null in the recycle bin and "Shared with me"). Closing it with
+/// <c>{ fileId, folderId }</c> opens that folder in the explorer and selects the file.</item>
 /// </list>
 /// </summary>
 public static class StorageExtensions
@@ -52,4 +56,5 @@ public static class StorageExtensions
     public const string FileAction = "storage:file-action";
     public const string AfterUpload = "storage:after-upload";
     public const string DetailsLookup = "file-details";
+    public const string Search = "storage:search";
 }

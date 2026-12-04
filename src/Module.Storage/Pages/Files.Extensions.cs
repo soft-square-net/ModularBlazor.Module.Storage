@@ -11,7 +11,7 @@ namespace soft.square.net.Module.Storage.Pages;
 
 /// <summary>
 /// Other modules' additions to the explorer (<see cref="StorageExtensions"/>): menu commands for files, a banner after
-/// an upload, and rows in the details pane. Everything here is optional: a module that fails or is missing adds nothing.
+/// an upload, rows in the details pane, and a search button. Everything here is optional: a module that fails or is missing adds nothing.
 /// </summary>
 public partial class Files
 {
@@ -23,6 +23,11 @@ public partial class Files
 
     private IReadOnlyList<ModuleDialogInfo> _fileActions = [];
     private IReadOnlyList<string> _detailLookups = [];
+    private IReadOnlyList<ModuleDialogInfo> _searches = [];
+    /// <summary>The folder the explorer listed last (null for the recycle bin and "Shared with me").</summary>
+    private Guid? _listedFolder;
+    /// <summary>A file a search chose: selected once its folder is listed.</summary>
+    private (Guid FolderId, Guid FileId)? _selectAfterList;
     /// <summary>The files of the last upload into the open folder, offered to an after-upload dialog.</summary>
     private (string DialogId, string Title, List<Guid> Ids, Guid FolderId)? _uploaded;
 
@@ -31,6 +36,8 @@ public partial class Files
     {
         try { _fileActions = Dialogs.FindProviders(StorageExtensions.FileAction); }
         catch (Exception) { _fileActions = []; }
+        try { _searches = Dialogs.FindProviders(StorageExtensions.Search); }
+        catch (Exception) { _searches = []; }
         try
         {
             _detailLookups = (await Lookups.CatalogAsync())
@@ -96,6 +103,38 @@ public partial class Files
     }
 
     private void DismissUploaded() => _uploaded = null;
+
+    /// <summary>Opens a search dialog; a chosen file opens its folder, selected.</summary>
+    private async Task SearchAsync(ModuleDialogInfo search)
+    {
+        DialogResult result;
+        try { result = await Dialogs.ShowAsync(search.Id, new { folderId = _listedFolder?.ToString() }); }
+        catch (ModuleDialogException ex)
+        {
+            await MudTail.ToastAsync(ex.Message, "error");
+            return;
+        }
+        if (result.Canceled || ChosenFile(result.Data) is not { } chosen) return;
+        _selectAfterList = chosen;
+        await CallAsync("navigate", chosen.FolderId.ToString());
+    }
+
+    /// <summary>A search dialog's answer <c>{ fileId, folderId }</c>, or null.</summary>
+    internal static (Guid FolderId, Guid FileId)? ChosenFile(JsonElement? data)
+    {
+        if (data is not { ValueKind: JsonValueKind.Object } answer) return null;
+        static Guid? Id(JsonElement o, string name) =>
+            o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && Guid.TryParse(v.GetString(), out var id) ? id : null;
+        return Id(answer, "fileId") is { } file && Id(answer, "folderId") is { } folder ? (folder, file) : null;
+    }
+
+    /// <summary>After a folder is listed: selects the file a search chose in it.</summary>
+    private async Task SelectChosenAsync(Guid? listed)
+    {
+        if (_selectAfterList is not { } chosen || listed != chosen.FolderId) return;
+        _selectAfterList = null;
+        await CallAsync("select", (object)new[] { chosen.FileId.ToString() });
+    }
 
     /// <summary>
     /// The details-pane rows other modules give the listed files, by file id. One request per providing lookup; a lookup
