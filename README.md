@@ -328,6 +328,19 @@ file's id and the snapshot: names change, the id does not.
 Files that are pending or infected cannot be chosen. `publicOnly` offers only files in public folders, and `publicUrl`
 is their anonymous address (null elsewhere), for published pages.
 
+## Explorer extensions for other modules
+
+Other modules add to the Files explorer by convention, without Storage referencing them (`StorageExtensions` in
+`Dialogs/StorageDialogs.cs`). Module.Media uses them for keywords and descriptions.
+
+| Extension | How a module provides it | What the explorer does |
+|---|---|---|
+| File command | a dialog with `Provides = ["storage:file-action"]` | a menu command for files the user can read (not folders, not the bin), titled by the dialog's `Title`; opened with `{ ids, folderId }`; a result refreshes the folder |
+| After upload | a dialog with `Provides = ["storage:after-upload"]` | after an upload, a banner offers it for the uploaded files ("Describe…"); never opened by itself |
+| Details rows | a lookup named `file-details` (key = file id) | the listed files' ids are resolved in one request per lookup; `extra.rows` = `[{ label, value }]` in the request's language become rows of the details pane |
+
+A module that is not installed, fails or that the user may not use adds nothing.
+
 ## Building
 
 Thumbnails use SixLabors.ImageSharp 4, which needs a licence key at build time: set the `SixLaborsLicenseKey`

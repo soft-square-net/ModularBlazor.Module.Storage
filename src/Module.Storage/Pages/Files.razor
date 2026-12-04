@@ -18,6 +18,14 @@
   {
     <p class="st-muted">@L["Loading…"]</p>
   }
+  @if (_uploaded is { } uploaded)
+  {
+    <div class="st-banner" role="status">
+      <span>@L["{0} files uploaded.", uploaded.Ids.Count]</span>
+      <button type="button" class="st-btn st-btn--primary" @onclick="DescribeUploadedAsync">@uploaded.Title</button>
+      <button type="button" class="st-btn" @onclick="DismissUploaded">@L["Not now"]</button>
+    </div>
+  }
   <div class="st-explorer" @ref="_host" hidden="@(_error is not null)"></div>
 </div>
 

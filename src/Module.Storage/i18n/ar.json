@@ -214,5 +214,7 @@
   "A new file in the same folder; the editor continues with it.": "ملف جديد في المجلد نفسه، ويتابع المحرّر العمل عليه.",
   "The document could not be saved under that name.": "تعذّر حفظ المستند بهذا الاسم.",
   "Download": "تنزيل",
-  "Document: {0}": "المستند: {0}"
+  "Document: {0}": "المستند: {0}",
+  "{0} files uploaded.": "تم رفع {0} من الملفات.",
+  "Not now": "ليس الآن"
 }

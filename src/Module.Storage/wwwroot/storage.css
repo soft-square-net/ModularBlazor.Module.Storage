@@ -6,6 +6,8 @@
 .st-explorer > * { flex: 1 1 auto; min-width: 0; }
 .st-muted { color: var(--mud-palette-text-secondary); }
 .st-error { color: var(--mud-palette-error); padding: 16px; border: 1px solid var(--mud-palette-error); border-radius: var(--mud-default-borderradius, 8px); }
+.st-banner { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; margin-block-end: 8px; border: 1px solid var(--mud-palette-lines-default); border-inline-start: 4px solid var(--mud-palette-primary); border-radius: var(--mud-default-borderradius, 8px); background: var(--mud-palette-surface); }
+.st-banner > span { flex: 1 1 auto; }
 
 /* Dialogs: confirm (above everything) and Previous versions. */
 .st-scrim { position: fixed; inset: 0; background: rgb(0 0 0 / .32); z-index: 1400; }

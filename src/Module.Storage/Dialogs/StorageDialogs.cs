@@ -27,3 +27,29 @@ public static class StorageDialogs
     /// </summary>
     public const string PickFolder = "Module.Storage/pick-folder";
 }
+
+/// <summary>
+/// How other modules add to the Files explorer without Storage knowing them (Module.Media's "Describe…", keywords and
+/// descriptions). Each extension is found in the user's catalog by convention, so a module that is not installed, or
+/// that the user may not use, adds nothing.
+/// <list type="bullet">
+/// <item><see cref="FileAction"/>: a dialog that provides this capability (<c>Provides = new[] { "storage:file-action" }</c>)
+/// becomes a command of the explorer's menu for files (not folders, not the recycle bin), titled by its
+/// <c>Title</c>. It is opened with <c>{ ids: [file ids as strings], folderId }</c>, the selected files. Closing it
+/// with a result refreshes the folder; cancelling changes nothing. The dialog checks what the user may do itself
+/// (its module's API decides); the explorer offers it on every file the user can read.</item>
+/// <item><see cref="AfterUpload"/>: after an upload into the open folder, a dialog that provides this capability is
+/// offered (never opened by itself) in a banner above the explorer: "Describe 3 files". It is opened like a
+/// <see cref="FileAction"/>, with the uploaded files.</item>
+/// <item><see cref="DetailsLookup"/>: a lookup named <c>file-details</c> (<c>/api/{module}/lookups/file-details</c>,
+/// key = the Storage file id) adds rows to the details pane: the explorer resolves the listed files' ids, and each
+/// item's <c>extra["rows"]</c> is a JSON array <c>[{ "label": "…", "value": "…" }]</c> in the request's language.
+/// Rows with an empty value are not shown.</item>
+/// </list>
+/// </summary>
+public static class StorageExtensions
+{
+    public const string FileAction = "storage:file-action";
+    public const string AfterUpload = "storage:after-upload";
+    public const string DetailsLookup = "file-details";
+}

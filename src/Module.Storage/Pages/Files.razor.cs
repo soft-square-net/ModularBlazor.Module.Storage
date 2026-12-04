@@ -73,6 +73,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
             }
 
             _roots = await Api.GetRootsAsync();
+            await LoadExtensionsAsync();
             _self = DotNetObjectReference.Create(this);
             var options = new
             {
@@ -89,7 +90,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
                     new { id = "restore", label = L["Restore"].Value, icon = "undo" },
                     new { id = "versions", label = L["Previous versions"].Value, icon = "clock", single = true },
                     new { id = "emptyBin", label = L["Empty recycle bin"].Value, icon = "delete" },
-                },
+                }.Concat(ExtensionMenuItems()).ToArray(),
             };
             _explorer = await runtime.InvokeAsync<IJSObjectReference>("create", "explorer", _host, options, _self);
             _created.TrySetResult(_explorer);
@@ -188,11 +189,12 @@ public partial class Files : ComponentBase, IAsyncDisposable
         var items = string.IsNullOrEmpty(search)
             ? view.Items
             : view.Items.Where(i => i.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        var extra = await ExtensionRowsAsync(items);
         return new
         {
             folder = ToFolder(view.Folder),
             path = view.Path.Select(c => new { id = c.Id.ToString(), name = CrumbName(c) }),
-            items = items.Select(i => ToItem(i, view.Folder.Rights)),
+            items = items.Select(i => ToItem(i, view.Folder.Rights, extra.GetValueOrDefault(i.Id))),
         };
     }
 
@@ -203,7 +205,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         var name = L["Recycle bin"].Value;
         return new
         {
-            folder = new { id = BinId, name, kind = "folder", @virtual = true, deny = new[] { "newFolder", "upload", "paste", "moveTo", "copyTo" } },
+            folder = new { id = BinId, name, kind = "folder", @virtual = true, deny = new[] { "newFolder", "upload", "paste", "moveTo", "copyTo" }.Concat(ExtensionIds).ToArray() },
             path = new[] { new { id = BinId, name } },
             items = bin.Where(d => string.IsNullOrEmpty(search) || d.Item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase))
                 .Select(d => new
@@ -216,7 +218,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
                     size = d.Item.Kind == ItemKind.File ? d.Item.Size : (long?)null,
                     contentType = d.Item.ContentType,
                     origin = string.Join(" › ", d.OriginalPath.Select(CrumbName)),
-                    deny = NotInBin,
+                    deny = NotInBin.Concat(ExtensionIds).ToArray(),
                 }),
         };
     }
@@ -231,7 +233,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
             folder = new { id = SharedId, name, kind = "folder", @virtual = true, deny = new[] { "newFolder", "upload", "paste", "moveTo", "copyTo", "restore", "emptyBin" } },
             path = new[] { new { id = SharedId, name } },
             items = shared.Where(s => string.IsNullOrEmpty(search) || s.Item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase))
-                .Select(s => ToItem(s.Item, 0)),
+                .Select(s => ToItem(s.Item, 0, null)),
         };
     }
 
@@ -388,6 +390,8 @@ public partial class Files : ComponentBase, IAsyncDisposable
             case "edit":
                 if (items is [{ IsFolder: false } image]) await OpenEditorAsync(image);
                 return null;
+            case var ext when ext.StartsWith(ExtensionPrefix, StringComparison.Ordinal):
+                return await ExtensionCommandAsync(ext, items, folder);
             default:
                 await MudTail.ToastAsync(L["This command is not available yet."], "info");
                 return null;
@@ -639,6 +643,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         }
 
         if (folders.Count > 0) await CallAsync("refreshTree", folderId.ToString());
+        OfferAfterUpload(folderId, done);
         return new { refresh = true, select = done.ToArray() };
     }
 
@@ -676,7 +681,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         deny = FolderDeny(folder.Rights),
     };
 
-    private object ToItem(ItemDto item, int folderRights) => new
+    private object ToItem(ItemDto item, int folderRights, List<DetailRow>? extra) => new
     {
         id = item.Id.ToString(),
         name = NameOf(item),
@@ -688,9 +693,18 @@ public partial class Files : ComponentBase, IAsyncDisposable
         hasChildren = item.HasSubfolders,
         version = item.Version,
         thumbnail = item.ThumbnailUrl?.ToString(),
-        properties = item.Scan == ScanStatus.Clean ? null : new[] { new { label = L["Virus check"].Value, value = ScanText(item.Scan) } },
-        deny = ItemDeny(item, folderRights),
+        properties = Properties(item, extra),
+        deny = ItemDeny(item, folderRights).Concat(item.Kind == ItemKind.File && Has(item.Rights, Rights.ListFolder) ? [] : ExtensionIds).ToArray(),
     };
+
+    /// <summary>The details pane's rows: the virus check when it is not clean, then other modules' rows.</summary>
+    private object[]? Properties(ItemDto item, List<DetailRow>? extra)
+    {
+        var rows = new List<object>();
+        if (item.Scan != ScanStatus.Clean) rows.Add(new { label = L["Virus check"].Value, value = ScanText(item.Scan) });
+        if (extra is not null) rows.AddRange(extra.Select(r => new { label = r.Label, value = r.Value }));
+        return rows.Count == 0 ? null : [.. rows];
+    }
 
     private string ScanText(ScanStatus scan) => scan == ScanStatus.Infected
         ? L["Infected: quarantined"].Value
