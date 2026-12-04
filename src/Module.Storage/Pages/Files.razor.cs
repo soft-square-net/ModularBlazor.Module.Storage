@@ -167,6 +167,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
             return;
         }
         await CallAsync("resolve", requestId, value);
+        if (kind == "list") await SelectChosenAsync(Id(request, "folderId"));
     }
 
     // ───────── questions ─────────
@@ -181,9 +182,11 @@ public partial class Files : ComponentBase, IAsyncDisposable
 
     private async Task<object> ListAsync(JsonElement request)
     {
+        _listedFolder = null;
         if (Text(request, "folderId") == BinId) return await BinAsync(Text(request, "search")?.Trim());
         if (Text(request, "folderId") == SharedId) return await SharedWithMeAsync(Text(request, "search")?.Trim());
         var id = Id(request, "folderId") ?? throw new InvalidOperationException(L["This place has no files."]);
+        _listedFolder = id;
         var view = await Api.ListFolderAsync(id);
         var search = Text(request, "search")?.Trim();
         var items = string.IsNullOrEmpty(search)

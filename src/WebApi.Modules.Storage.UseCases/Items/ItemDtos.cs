@@ -29,6 +29,12 @@ public sealed record ItemDto(
 {
     public Uri? ThumbnailUrl { get; init; }
 
+    /// <summary>
+    /// The file's anonymous address relative to the gateway (<c>/api/storage/public/{tenant}/{id}/{name}</c>) when it
+    /// is in a public folder; set only by the items batch (<c>POST /items/batch</c>), null elsewhere.
+    /// </summary>
+    public string? PublicPath { get; init; }
+
     public static ItemDto From(Item item, StorageRights rights, bool hasSubfolders = false) => new(
         item.Id, item.Kind, item.Role, item.ParentId, item.Name, item.Extension, item.Size, item.ContentType, item.CurrentVersion,
         item.OwnerId, item.InheritsAccess, item.CreatedAt, item.CreatedBy, item.ModifiedAt, item.ModifiedBy, item.Version,

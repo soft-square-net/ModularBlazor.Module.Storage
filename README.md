@@ -115,7 +115,7 @@ Under `/api/storage`, tenant-bound (header `X-Tenant`, the host name or the toke
 | `GET /usage` | The tenant's bytes kept, bytes of uploads under way, and the quota (null: none) |
 | `GET /folders/{id}/items` | A folder's children the caller may see, the path to it, the caller's rights on it |
 | `GET /items/{id}` | One item: details, path, versions, the caller's rights |
-| `POST /items/batch` | Up to 200 items with the caller's rights on each; items without Read attributes are left out (for modules that keep data about files) |
+| `POST /items/batch` | Up to 200 items with the caller's rights on each; items without Read attributes are left out (for modules that keep data about files). Files in a public folder carry `publicPath`, clean files with a thumbnail a short-lived `thumbnailUrl` |
 | `POST /folders` | New folder (`numberIfTaken` gives "New folder (2)") |
 | `PATCH /items/{id}` | Rename |
 | `POST /items/move`, `/items/copy`, `/items/delete` | Batches; each item that fails is reported, the rest go through |
@@ -360,6 +360,7 @@ Other modules add to the Files explorer by convention, without Storage referenci
 | File command | a dialog with `Provides = ["storage:file-action"]` | a menu command for files the user can read (not folders, not the bin), titled by the dialog's `Title`; opened with `{ ids, folderId }`; a result refreshes the folder |
 | After upload | a dialog with `Provides = ["storage:after-upload"]` | after an upload, a banner offers it for the uploaded files ("Describe…"); never opened by itself |
 | Details rows | a lookup named `file-details` (key = file id) | the listed files' ids are resolved in one request per lookup; `extra.rows` = `[{ label, value }]` in the request's language become rows of the details pane |
+| Search | a dialog with `Provides = ["storage:search"]` | a button above the explorer, titled by the dialog's `Title`; opened with `{ folderId }` (the open folder); closing it with `{ fileId, folderId }` opens that folder and selects the file |
 
 A module that is not installed, fails or that the user may not use adds nothing.
 

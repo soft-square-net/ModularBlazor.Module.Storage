@@ -137,3 +137,4 @@
 
 /* The office editor (Collabora Online in a frame): the same full-window modal as the image editor. */
 .st-office__frame { flex: 1 1 auto; min-block-size: 0; inline-size: 100%; border: 0; background: #fff; }
+.st-toolbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-block-end: 8px; }

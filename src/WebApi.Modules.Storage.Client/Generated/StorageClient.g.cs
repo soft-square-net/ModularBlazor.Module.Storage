@@ -5852,6 +5852,9 @@ namespace soft.square.net.WebApi.Modules.Storage.Client
         [System.Text.Json.Serialization.JsonPropertyName("thumbnailUrl")]
         public System.Uri? ThumbnailUrl { get; set; } = default!;
 
+        [System.Text.Json.Serialization.JsonPropertyName("publicPath")]
+        public string? PublicPath { get; set; } = default!;
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]

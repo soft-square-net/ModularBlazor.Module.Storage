@@ -135,11 +135,27 @@ public class GetItemsHandlerHandle
         var theirs = f.Put(File(root, "theirs.jpg"));
         Set(theirs, false); // no entries, not inherited: nobody but its owner and admins
 
-        var result = await new GetItemsHandler(f.Access).Handle(new GetItemsQuery([mine.Id, theirs.Id, Guid.NewGuid(), mine.Id]), Ct);
+        var result = await new GetItemsHandler(f.Access, f.Thumbnails, f.Tenant).Handle(new GetItemsQuery([mine.Id, theirs.Id, Guid.NewGuid(), mine.Id]), Ct);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Select(i => i.Name).ShouldBe(["mine.jpg"]);
         ((StorageRights)result.Value[0].Rights).HasFlag(StorageRights.WriteExtendedAttributes).ShouldBeTrue();
+        result.Value[0].PublicPath.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GivesFilesInAPublicFolderTheirPublicPath()
+    {
+        var f = new HandlerFixture();
+        var root = f.Put(Root(Allow(PrincipalKind.Everyone, null, StorageRights.Modify)));
+        root.SetPublic(true, "admin", DateTimeOffset.UtcNow);
+        var photo = f.Put(File(root, "نيل القاهرة.jpg", by: "ana"));
+
+        var result = await new GetItemsHandler(f.Access, f.Thumbnails, f.Tenant).Handle(new GetItemsQuery([photo.Id, root.Id]), Ct);
+
+        var file = result.Value.Single(i => i.Id == photo.Id);
+        file.PublicPath.ShouldBe($"/api/storage/public/{f.Tenant.Required.Id}/{photo.Id}/{Uri.EscapeDataString("نيل القاهرة.jpg")}");
+        result.Value.Single(i => i.Id == root.Id).PublicPath.ShouldBeNull(); // folders have no public address
     }
 
     [Fact]
@@ -148,6 +164,6 @@ public class GetItemsHandlerHandle
         var f = new HandlerFixture();
         var ids = Enumerable.Range(0, GetItemsQuery.MaxIds + 1).Select(_ => Guid.NewGuid()).ToList();
 
-        (await new GetItemsHandler(f.Access).Handle(new GetItemsQuery(ids), Ct)).Status.ShouldBe(ResultStatus.Invalid);
+        (await new GetItemsHandler(f.Access, f.Thumbnails, f.Tenant).Handle(new GetItemsQuery(ids), Ct)).Status.ShouldBe(ResultStatus.Invalid);
     }
 }

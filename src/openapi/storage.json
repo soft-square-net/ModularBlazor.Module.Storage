@@ -2733,6 +2733,12 @@
               "string"
             ],
             "format": "uri"
+          },
+          "publicPath": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
