@@ -33,7 +33,7 @@
     else
     {
       <table class="st-versions">
-        <thead><tr><th>@L["Version"]</th><th>@L["Date"]</th><th>@L["Size"]</th><th></th></tr></thead>
+        <thead><tr><th>@L["Version"]</th><th>@L["Date"]</th><th>@L["Size"]</th><th>@L["Storage tier"]</th><th></th></tr></thead>
         <tbody>
           @foreach (var v in _versions)
           {
@@ -42,14 +42,35 @@
               <td>@v.Number@if (current) { <span class="st-muted st-current">@L["current"]</span> }</td>
               <td>@v.CreatedAt.ToLocalTime().ToString("g")</td>
               <td>@SizeText(v.Size)</td>
+              <td>@TierText(v.Number)@if (IsHeld(v.Number)) { <span class="st-muted st-current">@L["on hold"]</span> }</td>
               <td class="st-actions">
                 <button type="button" class="st-btn" disabled="@_versionsBusy" @onclick="() => OpenVersionAsync(v.Number)">@L["Open"]</button>
                 @if (!current)
                 {
                   <button type="button" class="st-btn" disabled="@_versionsBusy" @onclick="() => RestoreVersionAsync(v.Number)">@L["Restore"]</button>
-                  <button type="button" class="st-btn st-btn--danger" disabled="@_versionsBusy" @onclick="() => DeleteVersionAsync(v)">@L["Delete"]</button>
+                  <button type="button" class="st-btn st-btn--danger" disabled="@(_versionsBusy || IsHeld(v.Number))" @onclick="() => DeleteVersionAsync(v)">@L["Delete"]</button>
                 }
               </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+    @if (_holds.Count > 0)
+    {
+      <h3>@L["Holds"]</h3>
+      <p class="st-muted">@L["This file cannot be deleted while it is on hold."]</p>
+      <table class="st-versions">
+        <thead><tr><th>@L["Held by"]</th><th>@L["Reference"]</th><th>@L["Version"]</th><th>@L["Reason"]</th><th>@L["Since"]</th></tr></thead>
+        <tbody>
+          @foreach (var h in _holds)
+          {
+            <tr>
+              <td>@h.Owner@if (h.Legal) { <span class="st-muted st-current">@L["legal hold"]</span> }</td>
+              <td><bdi>@h.Reference</bdi></td>
+              <td>@(h.FileVersion?.ToString() ?? L["all"].Value)</td>
+              <td>@h.Reason</td>
+              <td>@h.CreatedAt.ToLocalTime().ToString("g")</td>
             </tr>
           }
         </tbody>

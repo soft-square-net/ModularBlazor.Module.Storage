@@ -83,6 +83,22 @@ playground/    Aspire AppHost: the platform (from a Platform checkout) with this
   its focal point), so a new version of the file or a new focal point gives new URLs; the sweeper deletes renditions of
   old versions and of files that are gone. No upscaling: an image offers only the widths it is at least as wide as
   (for a crop, as wide as the crop can be cut). Renditions do not count toward the quota. See "Image renditions" below.
+- **Holds** keep a file, or one of its versions, from going away: while a file is held it cannot be deleted, moved to
+  the recycle bin or purged (nor can a folder above it), and a held version is neither deleted nor pruned. A hold names
+  an owner module and its own reference (`content` / `post:42`, `archiving` / `snapshot:7`), which Storage never reads;
+  the owner releases its holds (one by one, or every hold of a reference at once). Holds are placed and released by
+  callers with `storage.lifecycle` (other modules' services) or `storage.admin`; a **legal hold** is released only with
+  `storage.legal-holds` or `storage.admin`. "Previous versions" shows a file's holds.
+- **Version retention** (per tenant, `KeepVersions` and `KeepVersionDays` in the placement): the sweeper removes
+  earlier versions beyond the newest N (the current one counts) and those replaced more than N days ago; never the
+  current version, never a held one.
+- **Tiers:** a tenant's placement is its Hot tier; `Cool` and `Archive` placements (each a connection, a bucket and a
+  prefix; an S3 connection can set a `StorageClass` such as `STANDARD_IA` or `GLACIER_IR`) take older bytes.
+  `POST /items/tier` asks for a move; the processor copies the bytes and the thumbnail, switches the blob, then deletes
+  the old copy, so the file stays readable throughout. Every tier is read at once: classes that need a restore
+  (`GLACIER`, `DEEP_ARCHIVE`) are refused. "Previous versions" shows each version's tier.
+- **Integration events** (`storage.*.v1`, data `StorageItemChanged`): `file-versioned`, `item-deleted`,
+  `item-restored`, `item-purged`, `hold-changed`, `versions-pruned`, `tier-changed`, published with the change.
 - **The change feed** (an outbox, `storage.events`): every create, new version, rename, move, delete, restore, purge
   and scan verdict is a row written in the same transaction as the change, kept `Storage:EventRetentionDays`. Elsa (or
   anything else) reads it with `GET /events?after={last id}`.
@@ -122,6 +138,11 @@ Under `/api/storage`, tenant-bound (header `X-Tenant`, the host name or the toke
 | `POST /items/{id}/sharing/links`, `DELETE /sharing/links/{linkId}` | Create a link (expiry, password, download limit), remove one |
 | `GET /items/{id}/image` | An image's upright size, focal point, rendition version, slug and the sizes of each crop (`path` when it is in a public folder). See "Image renditions" |
 | `PUT /items/{id}/image/focal-point` | `{ x, y }`: the focal point, fractions of the upright image (0 to 1); both null puts it back in the centre. Needs `WriteAttributes` |
+| `GET /items/{id}/holds` | A file's holds (Read attributes, or `storage.lifecycle`) |
+| `POST /items/{id}/holds` (`storage.lifecycle`) | `{ fileVersion?, owner, reference, reason?, legal }`: hold a file or one version; the same hold again answers the one there |
+| `DELETE /holds/{id}`, `POST /holds/release` (`storage.lifecycle`) | Release one hold, or every hold of `{ owner, reference }` (legal holds need `storage.legal-holds`) |
+| `GET /tiers`, `GET /items/{id}/tiers` | The tiers the tenant can use; where a file's versions are kept and moves under way |
+| `POST /items/tier` (`storage.lifecycle`) | `{ itemIds, tier, currentVersionOnly }`: move files' bytes to a tier, in the background |
 | `GET /events?after=&take=` (`storage.events` or `storage.admin`) | The change feed: events after an id, oldest first (`take` up to 500, default 100), `last` (the id to ask after next) and `more`. The newest `Storage:EventDelay` is held back, so a slower transaction's event is never skipped |
 
 Downloads, links, share links and public addresses of a file that is not clean answer 409 (404 for public addresses).
