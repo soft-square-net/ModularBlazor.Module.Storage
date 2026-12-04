@@ -20,6 +20,7 @@ public sealed class DeleteItemsHandler(IStorageStore store, ItemAccess access, S
             var reached = await access.ReachAsync(id, StorageRights.None, ct);
             if (!reached.IsSuccess) { failed.Add(new BatchFailure(id, string.Join(" ", reached.Errors))); continue; }
             if (!await access.CanRemoveAsync(reached.Value, ct)) { failed.Add(new BatchFailure(id, StorageMessages.Denied)); continue; }
+            if (await Holds.HoldGuard.WhyKeptAsync(store, reached.Value.Item, ct) is { } kept) { failed.Add(new BatchFailure(id, kept)); continue; }
             try
             {
                 reached.Value.Item.Delete(caller.UserId, caller.Now);

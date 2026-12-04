@@ -103,6 +103,7 @@ public sealed class PurgeItemsHandler(IStorageStore store, StorageCaller caller,
             if (!bin.IsSuccess) { failed.Add(new BatchFailure(id, string.Join(" ", bin.Errors))); continue; }
             var item = bin.Value.Chain[^1];
             if (!admin && item.DeletedBy != caller.UserId) { failed.Add(new BatchFailure(id, StorageMessages.Denied)); continue; }
+            if (await Holds.HoldGuard.WhyKeptAsync(store, item, ct) is { } kept) { failed.Add(new BatchFailure(id, kept)); continue; }
             var dto = ItemDto.From(item, bin.Value.Rights);
             await purger.PurgeAsync(item, caller.UserId, ct);
             done.Add(dto);
@@ -137,9 +138,17 @@ public sealed class Purger(IStorageStore store, IBlobStores stores, TimeProvider
 
     private readonly ILogger _log = loggers.CreateLogger("soft.square.net.WebApi.Modules.Storage.UseCases.Purger");
 
-    /// <summary>Removes the item and everything below it (deleted or not), in one save; <paramref name="by"/> is who (or "system").</summary>
+    /// <summary>
+    /// Removes the item and everything below it (deleted or not), in one save; <paramref name="by"/> is who (or "system").
+    /// Nothing is removed while the item, or anything below it, is on hold (0 items).
+    /// </summary>
     public async Task<int> PurgeAsync(Item item, string by, CancellationToken ct)
     {
+        if (await Holds.HoldGuard.WhyKeptAsync(store, item, ct) is { } kept)
+        {
+            _log.LogInformation("Storage: {Item} is not purged: {Reason}", item.Id, kept);
+            return 0;
+        }
         var items = item.IsFolder ? [item, .. await store.SubtreeAsync(item, ct)] : new List<Item> { item };
         item.Purged(items.Count, by, clock.GetUtcNow());
         var keys = items.Where(i => !i.IsFolder).SelectMany(i => i.Versions).Select(v => v.BlobKey).ToList();

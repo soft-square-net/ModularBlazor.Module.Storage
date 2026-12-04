@@ -80,7 +80,11 @@ public sealed class StorageOptions
             Connection = own.Connection ?? Default.Connection,
             Bucket = own.Bucket ?? Default.Bucket,
             Prefix = own.Prefix ?? Default.Prefix,
-            Quota = own.Quota ?? Default.Quota
+            Quota = own.Quota ?? Default.Quota,
+            KeepVersions = own.KeepVersions ?? Default.KeepVersions,
+            KeepVersionDays = own.KeepVersionDays ?? Default.KeepVersionDays,
+            Cool = own.Cool ?? Default.Cool,
+            Archive = own.Archive ?? Default.Archive
         };
     }
 }
@@ -97,8 +101,45 @@ public sealed class BlobPlacement
     public string? Prefix { get; set; }
     public long? Quota { get; set; }
 
+    /// <summary>The version retention: how many versions of a file are kept, the current one included (0 or empty: all).</summary>
+    public int? KeepVersions { get; set; }
+
+    /// <summary>The version retention: days an earlier version is kept after a newer one replaced it (0 or empty: for ever).</summary>
+    public int? KeepVersionDays { get; set; }
+
+    /// <summary>Where the Cool tier's blobs go (section "...:Cool"); none: files cannot be moved to Cool.</summary>
+    public TierPlacement? Cool { get; set; }
+
+    /// <summary>Where the Archive tier's blobs go (section "...:Archive"); none: files cannot be moved to Archive.</summary>
+    public TierPlacement? Archive { get; set; }
+
     /// <summary>The quota in bytes, or null for none.</summary>
     public long? Limit => Quota is > 0 ? Quota : null;
+
+    /// <summary>Whether the version retention prunes anything.</summary>
+    public bool PrunesVersions => KeepVersions is > 0 || KeepVersionDays is > 0;
+
+    /// <summary>The location of a tier's blobs; null when the tier is not configured. Hot is the placement itself.</summary>
+    public string? LocationOf(Core.BlobAggregate.StorageTier tier) => tier switch
+    {
+        Core.BlobAggregate.StorageTier.Hot => Blobs.BlobLocations.Of(this),
+        Core.BlobAggregate.StorageTier.Cool => Cool is { } cool ? Blobs.BlobLocations.Of(cool.AsPlacement()) : null,
+        Core.BlobAggregate.StorageTier.Archive => Archive is { } archive ? Blobs.BlobLocations.Of(archive.AsPlacement()) : null,
+        _ => null
+    };
+}
+
+/// <summary>
+/// Where one tier of a tenant keeps its blobs: a named connection (often one with an S3 storage class, see the
+/// connection's <c>StorageClass</c>), a bucket and a prefix. Each tier must be a location of its own.
+/// </summary>
+public sealed class TierPlacement
+{
+    public string? Connection { get; set; }
+    public string? Bucket { get; set; }
+    public string? Prefix { get; set; }
+
+    public BlobPlacement AsPlacement() => new() { Connection = Connection, Bucket = Bucket, Prefix = Prefix };
 }
 
 /// <summary>

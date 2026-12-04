@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.Common;
 using soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
@@ -127,6 +128,30 @@ internal sealed class StorageStore(StorageDbContext db) : IStorageStore
             return await find(ct) ?? throw new InvalidOperationException($"Could not create the system folder '{item.Name}'.");
         }
     }
+
+    public async Task<IReadOnlyList<Hold>> HoldsOfAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken ct) =>
+        itemIds.Count == 0 ? [] : await db.Holds.Where(h => itemIds.Contains(h.ItemId)).ToListAsync(ct);
+
+    public Task<Hold?> HoldAsync(Guid id, CancellationToken ct) => db.Holds.FirstOrDefaultAsync(h => h.Id == id, ct);
+
+    public async Task<IReadOnlyList<Hold>> HoldsByReferenceAsync(string owner, string reference, CancellationToken ct) =>
+        await db.Holds.Where(h => h.Owner == owner && h.Reference == reference).ToListAsync(ct);
+
+    public Task<bool> AnyHeldBelowAsync(Item folder, CancellationToken ct) =>
+        Below(folder).AnyAsync(i => db.Holds.Any(h => h.ItemId == i.Id), ct);
+
+    public async Task<IReadOnlyList<Item>> FilesWithEarlierVersionsAsync(IReadOnlyCollection<Guid> except, int minVersions, DateTimeOffset? createdBefore,
+        int take, CancellationToken ct)
+    {
+        var files = db.Items.Where(i => i.Kind == ItemKind.File && i.DeletedAt == null && !except.Contains(i.Id));
+        files = createdBefore is { } cutoff
+            ? files.Where(i => i.Versions.Count >= minVersions || i.Versions.Any(v => v.Number != i.CurrentVersion && v.CreatedAt < cutoff))
+            : files.Where(i => i.Versions.Count >= minVersions);
+        return await files.OrderBy(i => i.Id).Take(take).ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<Blob>> BlobsToMoveAsync(int take, CancellationToken ct) =>
+        await db.Blobs.Where(b => b.TargetTier != null && b.References > 0).OrderBy(b => b.CreatedAt).Take(take).ToListAsync(ct);
 
     public void Add<T>(T entity) where T : class => db.Add(entity);
 

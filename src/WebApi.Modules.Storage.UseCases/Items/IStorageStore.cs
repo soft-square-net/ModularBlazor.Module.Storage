@@ -1,5 +1,6 @@
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.OfficeAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
@@ -117,6 +118,28 @@ public interface IStorageStore
 
     /// <summary>Records a new lock and saves; false when another request locked the file first.</summary>
     Task<bool> TryAddWopiLockAsync(WopiLock wopiLock, CancellationToken ct);
+
+    /// <summary>The holds on these files.</summary>
+    Task<IReadOnlyList<Hold>> HoldsOfAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken ct);
+
+    Task<Hold?> HoldAsync(Guid id, CancellationToken ct);
+
+    /// <summary>Every hold an owner placed for a reference.</summary>
+    Task<IReadOnlyList<Hold>> HoldsByReferenceAsync(string owner, string reference, CancellationToken ct);
+
+    /// <summary>Whether any file below the folder is on hold.</summary>
+    Task<bool> AnyHeldBelowAsync(Item folder, CancellationToken ct);
+
+    /// <summary>
+    /// Up to <paramref name="take"/> files (not deleted, not in <paramref name="except"/>) with at least
+    /// <paramref name="minVersions"/> versions, or with an earlier version made before <paramref name="createdBefore"/>:
+    /// the version retention's candidates.
+    /// </summary>
+    Task<IReadOnlyList<Item>> FilesWithEarlierVersionsAsync(IReadOnlyCollection<Guid> except, int minVersions, DateTimeOffset? createdBefore, int take,
+        CancellationToken ct);
+
+    /// <summary>Up to <paramref name="take"/> blobs waiting to move to another tier, oldest first.</summary>
+    Task<IReadOnlyList<Blob>> BlobsToMoveAsync(int take, CancellationToken ct);
 
     void Add<T>(T entity) where T : class;
 
