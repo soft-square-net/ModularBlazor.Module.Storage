@@ -1,0 +1,51 @@
+@attribute [ClientDialog(StorageFileHandlers.OfficeDialog, Title = "Office editor", Window = true, WindowWidth = "1200px", WindowHeight = "85vh")]
+@implements IAsyncDisposable
+
+@*
+  Dialog "Module.Storage/office": Storage's office editor file handlers (StorageFileHandlers.cs), Collabora Online over
+  WOPI, shown as a window. The API opens the document for editing when the user may write it, else to read, print and
+  download. The editor reads and saves the file through Storage itself, server to server; the access token is posted
+  into the frame, never put in an address.
+    parameters  { file: { id, name, ... }, verb: "view" | "edit" }   (the platform's FileHandlerParameters)
+    result      { changed: true }  after an editing session; cancelled after reading only
+*@
+
+<div class="mud-dialog-content st-window st-editor st-office">
+  @if (_error is not null)
+  {
+    <p class="st-error" role="alert">@_error</p>
+  }
+  else if (_office is not { } office)
+  {
+    <p class="st-muted" role="status">@L["Loading…"]</p>
+  }
+  else
+  {
+    <div class="st-row st-editor__bar" role="toolbar" aria-label="@L["Document: {0}", office.Name]">
+      <h2 class="mud-typography mud-typography-subtitle1 st-grow" dir="auto">@office.Name</h2>
+      <span class="st-muted st-small">@(office.Editing ? L["Changes are saved as you work"] : L["Read-only"])</span>
+      @if (!office.Switched)
+      {
+        <button type="button" class="st-btn" @onclick="DownloadAsync">@L["Download"]</button>
+      }
+      <button type="button" class="st-btn st-btn--primary" @onclick="CloseAsync">@L["Close"]</button>
+    </div>
+    @if (_saveAs is not null)
+    {
+      <form class="st-banner" role="dialog" aria-labelledby="st-saveas-title" @onsubmit="SaveAsAsync">
+        <strong id="st-saveas-title">@L["Save as"]</strong>
+        <label class="st-field">@L["Name"] <input class="st-input" @bind="_saveAs" @bind:event="oninput" autofocus dir="auto" /></label>
+        <span class="st-muted st-small">@L["A new file in the same folder; the editor continues with it."]</span>
+        <button type="submit" class="st-btn st-btn--primary">@L["Save"]</button>
+        <button type="button" class="st-btn" @onclick="() => _saveAs = null">@L["Cancel"]</button>
+      </form>
+    }
+    <iframe @ref="_frame" name="@_frameName" class="st-office__frame" title="@L["Document: {0}", office.Name]"
+            allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+    @* WOPI: the access token is posted to the editor's page, never put in its address. *@
+    <form @ref="_form" method="post" target="@_frameName" action="@office.Session.EditorUrl.AbsoluteUri" hidden>
+      <input type="hidden" name="access_token" value="@office.Session.AccessToken" />
+      <input type="hidden" name="access_token_ttl" value="@office.Session.AccessTokenTtl" />
+    </form>
+  }
+</div>

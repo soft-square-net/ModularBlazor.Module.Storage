@@ -1,0 +1,83 @@
+@attribute [ClientDialog(StorageFileHandlers.ImageEditorDialog, Title = "Edit image", Window = true, WindowWidth = "1100px", WindowHeight = "80vh")]
+@implements IAsyncDisposable
+
+@*
+  Dialog "Module.Storage/image-editor": Storage's "Edit image" and "Focal point" file handlers (StorageFileHandlers.cs),
+  shown as a window. MudTail's image editor opens a JPEG, PNG or WebP file through a short-lived inline link; Save stores
+  the edited image as a new version of the file, Save as a copy as a new file next to it. The focal point is the point
+  every crop (rendition) keeps in view.
+    parameters  { file: { id, name, mimeType, ... }, verb: "edit" | "describe" }   (the platform's FileHandlerParameters)
+    result      { changed: true, version }  when something was saved; cancelled otherwise
+*@
+
+<div class="mud-dialog-content st-window st-editor" aria-busy="@(_loading ? "true" : "false")">
+  @if (_error is not null)
+  {
+    <p class="st-error" role="alert">@_error</p>
+  }
+  else if (_file is null)
+  {
+    <p class="st-muted" role="status">@L["Loading…"]</p>
+  }
+  else
+  {
+    <div class="st-row st-editor__bar" role="toolbar" aria-label="@L["Edit \"{0}\"", _file.Name]">
+      <h2 class="mud-typography mud-typography-subtitle1 st-grow" dir="auto">@_file.Name</h2>
+      <span class="st-muted st-small" role="status">@(_editorChanged ? L["Not saved"] : (!_file.CanWrite ? L["Read-only"] : ""))</span>
+      @if (!_focalOpen)
+      {
+        <button type="button" class="st-btn st-btn--primary" disabled="@(_editor is null || _busy || !_file.CanWrite)" @onclick="() => SaveAsync(copy: false)"
+                title="@L["Keeps the name: the edited image becomes the file's new version (the old one stays in Previous versions)."]">@L["Save"]</button>
+        <button type="button" class="st-btn" disabled="@(_editor is null || _busy)" @onclick="() => SaveAsync(copy: true)">@L["Save as a copy"]</button>
+        <button type="button" class="st-btn" disabled="@(_busy || _focalBusy)" @onclick="OpenFocalPointAsync"
+                title="@L["The point every crop of this image keeps in view (16:9, 4:3, 1:1, social cards, story posters)."]">@L["Focal point"]</button>
+      }
+      else
+      {
+        <button type="button" class="st-btn" aria-pressed="true" @onclick="BackToEditingAsync">@L["Back to editing"]</button>
+      }
+      <button type="button" class="st-btn" disabled="@_busy" @onclick="CloseAsync">@L["Close"]</button>
+    </div>
+
+    @if (_confirmDiscard)
+    {
+      <div class="st-banner" role="alertdialog" aria-labelledby="st-discard-text">
+        <span id="st-discard-text">@L["Close the editor without saving your changes?"]</span>
+        <button type="button" class="st-btn st-btn--danger" @onclick="DiscardAsync">@L["Discard"]</button>
+        <button type="button" class="st-btn" @onclick="() => _confirmDiscard = false" autofocus>@L["Cancel"]</button>
+      </div>
+    }
+
+    <div class="st-editor__host" hidden="@_focalOpen" @ref="_host"></div>
+
+    @if (_focalOpen && _focal is { } focal)
+    {
+      var (boxWidth, boxHeight) = FocalBox();
+      <div class="st-focal">
+        <div class="st-focal__main">
+          <p class="st-muted st-small" id="st-focal-help">@L["Click the part of the image that must stay in view when it is cropped. Arrow keys move the point."]</p>
+          <div class="st-focal__frame" tabindex="0" role="application" aria-describedby="st-focal-help"
+               aria-label="@L["Focal point: {0} across, {1} down", Percent(_focalX), Percent(_focalY)]"
+               style="inline-size:@Px(boxWidth);block-size:@Px(boxHeight)" @onclick="PickFocalPoint" @onkeydown="NudgeFocalPoint">
+            <img src="@_focalSrc" alt="" draggable="false" />
+            <span class="st-focal__point" style="left:@Percent(_focalX);top:@Percent(_focalY)"></span>
+          </div>
+          <div class="st-row">
+            <button type="button" class="st-btn st-btn--primary" disabled="@(_focalBusy || !FocalChanged || !_file.CanWrite)" @onclick="() => SaveFocalPointAsync(reset: false)">@L["Save focal point"]</button>
+            <button type="button" class="st-btn" disabled="@(_focalBusy || !focal.HasFocalPoint || !_file.CanWrite)" @onclick="() => SaveFocalPointAsync(reset: true)">@L["Reset to the centre"]</button>
+            @if (FocalChanged) { <span class="st-muted st-small" role="status">@L["Not saved"]</span> }
+          </div>
+        </div>
+        <div class="st-focal__crops" role="group" aria-label="@L["Crops"]">
+          @foreach (var crop in focal.Crops.Where(c => c.Name != "original"))
+          {
+            <figure class="st-focal__crop">
+              <div class="st-focal__preview" role="img" aria-label="@crop.Name" style="@CropPreviewStyle(crop)"></div>
+              <figcaption class="st-small">@crop.Name</figcaption>
+            </figure>
+          }
+        </div>
+      </div>
+    }
+  }
+</div>

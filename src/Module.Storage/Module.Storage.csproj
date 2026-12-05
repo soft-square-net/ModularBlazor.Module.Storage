@@ -20,6 +20,11 @@
     <ProjectReference Include="..\WebApi.Modules.Storage.Client\WebApi.Modules.Storage.Client.csproj" Private="false" />
   </ItemGroup>
 
+  <!-- The "open with" logic is tested without a browser (tests/Module.Storage.Tests). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="soft.square.net.Module.Storage.Tests" />
+  </ItemGroup>
+
   <!-- Translations: i18n/{culture}.json as the resources "i18n/{culture}.json". Keys are the English texts. -->
   <ItemGroup>
     <Content Remove="i18n/**" />
