@@ -69,6 +69,19 @@ public sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
             version.Property(v => v.CreatedBy).HasMaxLength(Item.UserIdLength);
             version.HasIndex(v => v.BlobKey);
         });
+
+        // Takedowns, the ended ones too (the file's history); few per file, loaded with it like its versions.
+        item.OwnsMany(i => i.Withdrawals, withdrawal =>
+        {
+            withdrawal.ToTable("file_withdrawals");
+            withdrawal.WithOwner().HasForeignKey("ItemId");
+            withdrawal.HasKey(w => w.Id);
+            withdrawal.Property(w => w.Id).ValueGeneratedNever();
+            withdrawal.Property(w => w.Reason).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+            withdrawal.Property(w => w.Note).HasMaxLength(Withdrawal.NoteLength);
+            withdrawal.Property(w => w.By).HasMaxLength(Item.UserIdLength);
+            withdrawal.Property(w => w.ReinstatedBy).HasMaxLength(Item.UserIdLength);
+        });
     }
 }
 

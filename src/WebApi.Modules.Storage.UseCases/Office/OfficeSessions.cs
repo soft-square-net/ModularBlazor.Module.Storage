@@ -216,6 +216,7 @@ public sealed class WopiAccess(IOfficeTickets tickets, IStorageStore store, Stor
         var item = chain[^1];
         var version = item.Versions.FirstOrDefault(v => v.Number == item.CurrentVersion);
         if (version is null) return Result.NotFound($"'{item.Name}' has no content.");
+        if (item.IsWithdrawn(version.Number)) return Gone.Of<WopiFile>(item.Name);
         var folderRights = chain.Count > 1 ? await caller.RightsOfAsync(ticket.UserId, chain.Take(chain.Count - 1).ToArray(), ct) : StorageRights.None;
         return new WopiFile(ticket, chain, version, rights, folderRights);
     }

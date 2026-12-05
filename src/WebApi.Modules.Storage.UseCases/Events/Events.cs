@@ -1,4 +1,5 @@
 using soft.square.net.WebApi.Contracts.Messaging;
+using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 
@@ -39,20 +40,22 @@ public sealed class GetEventsHandler(IStorageStore store, TimeProvider clock, IO
 /// Writes every <see cref="ItemEvent"/> to the feed, and publishes the ones other modules react to as platform
 /// integration events (<see cref="StorageIntegration"/>), both in the save that raised it.
 /// </summary>
-public sealed class ItemEventWriter(IStorageStore store, IIntegrationEvents? events = null) : IDomainEventHandler<ItemEvent>
+public sealed class ItemEventWriter(IStorageStore store, IIntegrationEvents? events = null, ITenantContext? tenant = null) : IDomainEventHandler<ItemEvent>
 {
     public Task HandleAsync(ItemEvent domainEvent, CancellationToken cancellationToken)
     {
         store.Add(StorageEvent.From(domainEvent));
         if (events is not null && StorageIntegration.TypeOf(domainEvent.Type) is { } type)
-            events.Publish(type, StorageIntegration.Data(domainEvent), $"item:{domainEvent.ItemId:D}");
+            events.Publish(type, StorageIntegration.Data(domainEvent, tenant?.TenantId ?? ""), $"item:{domainEvent.ItemId:D}");
         return Task.CompletedTask;
     }
 }
 
 /// <summary>
-/// The integration events Storage publishes (<c>storage.*.v1</c>), each with a <see cref="StorageItemChanged"/>. Only
-/// what other modules need: new versions, deletions and purges, holds and tiers. The feed (<c>GET /events</c>) has all.
+/// The integration events Storage publishes (<c>storage.*.v1</c>), each with a <see cref="StorageItemChanged"/>, but
+/// the takedown pair with their own data (<see cref="StorageFileWithdrawn"/>, <see cref="StorageFileReinstated"/>).
+/// Only what other modules need: new versions, deletions and purges, holds and tiers, withdrawals. The feed
+/// (<c>GET /events</c>) has all.
 /// </summary>
 public static class StorageIntegration
 {
@@ -63,6 +66,8 @@ public static class StorageIntegration
     public const string HoldChanged = "storage.hold-changed.v1";
     public const string VersionsPruned = "storage.versions-pruned.v1";
     public const string TierChanged = "storage.tier-changed.v1";
+    public const string FileWithdrawn = "storage.file-withdrawn.v1";
+    public const string FileReinstated = "storage.file-reinstated.v1";
 
     public static string? TypeOf(string feedType) => feedType switch
     {
@@ -73,12 +78,27 @@ public static class StorageIntegration
         StorageEventTypes.HoldPlaced or StorageEventTypes.HoldReleased => HoldChanged,
         StorageEventTypes.VersionsPruned => VersionsPruned,
         StorageEventTypes.Tiered => TierChanged,
+        StorageEventTypes.Withdrawn => FileWithdrawn,
+        StorageEventTypes.Reinstated => FileReinstated,
         _ => null
     };
 
-    public static StorageItemChanged Data(ItemEvent e) =>
-        new(e.Type, e.ItemId, e.Kind.ToString(), e.Name, e.ParentId, e.FileVersion, e.By, e.At, e.Detail);
+    public static object Data(ItemEvent e, string tenantId = "") => e.Type switch
+    {
+        StorageEventTypes.Withdrawn => new StorageFileWithdrawn(tenantId, e.ItemId, e.FileVersion, e.Detail ?? "", e.At),
+        StorageEventTypes.Reinstated => new StorageFileReinstated(tenantId, e.ItemId, e.FileVersion, e.At),
+        _ => new StorageItemChanged(e.Type, e.ItemId, e.Kind.ToString(), e.Name, e.ParentId, e.FileVersion, e.By, e.At, e.Detail)
+    };
 }
+
+/// <summary>
+/// <c>storage.file-withdrawn.v1</c>: a file (<see cref="Version"/> null: every version) or one version was withdrawn;
+/// <see cref="Reason"/> is <c>legal</c>, <c>rights</c> or <c>editorial</c>. Content replaces it in live posts.
+/// </summary>
+public sealed record StorageFileWithdrawn(string TenantId, Guid ItemId, int? Version, string Reason, DateTimeOffset At);
+
+/// <summary><c>storage.file-reinstated.v1</c>: a withdrawal ended; nothing is put back in posts automatically.</summary>
+public sealed record StorageFileReinstated(string TenantId, Guid ItemId, int? Version, DateTimeOffset At);
 
 /// <summary>
 /// The data of every <c>storage.*.v1</c> event: <see cref="Change"/> is the feed's type (<c>hold.placed</c>,

@@ -21,7 +21,7 @@ public static class ResultExtensions
         result.IsSuccess ? TypedResults.NoContent() : result.ToProblem();
 
     public static ProblemHttpResult ToProblem(this Ardalis.Result.IResult result) =>
-        TypedResults.Problem(detail: Detail(result), statusCode: result.Status switch
+        TypedResults.Problem(detail: Detail(result), statusCode: Gone.Is(result) ? StatusCodes.Status410Gone : result.Status switch
         {
             ResultStatus.NotFound => StatusCodes.Status404NotFound,
             ResultStatus.Forbidden => StatusCodes.Status403Forbidden,
@@ -34,7 +34,7 @@ public static class ResultExtensions
 
     private static string? Detail(Ardalis.Result.IResult result)
     {
-        var messages = result.Errors.Concat(result.ValidationErrors.Select(e => e.ErrorMessage)).ToArray();
+        var messages = result.Errors.Where(e => e != Gone.Marker).Concat(result.ValidationErrors.Select(e => e.ErrorMessage)).ToArray();
         return messages.Length == 0 ? null : string.Join("; ", messages);
     }
 }
@@ -46,12 +46,28 @@ public static class ResultExtensions
 /// </summary>
 public sealed class StorageProblemsFilter : IEndpointFilter
 {
+    /// <summary>What a withdrawn file's routes answer with their 410: no cache may keep it, so a reinstatement is seen at once.</summary>
+    public const string NoStore = "no-store";
+
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
-        try { return await next(context); }
+        try
+        {
+            var result = await next(context);
+            if (StatusOf(result) == StatusCodes.Status410Gone) context.HttpContext.Response.Headers.CacheControl = NoStore;
+            return result;
+        }
         catch (StorageAccessDeniedException e) { return Results.Problem(e.Message, statusCode: StatusCodes.Status403Forbidden); }
         catch (DbUpdateConcurrencyException) { return Results.Problem("Someone else changed this item first; refresh and try again.", statusCode: StatusCodes.Status409Conflict); }
         catch (DbUpdateException) { return Results.Problem("The change conflicts with another one (an item with the same name was just added?); refresh and try again.", statusCode: StatusCodes.Status409Conflict); }
         catch (DomainException e) { return Results.Problem(e.Message, statusCode: StatusCodes.Status409Conflict); }
     }
+
+    /// <summary>The status of an endpoint's answer, through <c>Results&lt;...&gt;</c> unions.</summary>
+    internal static int? StatusOf(object? result) => result switch
+    {
+        INestedHttpResult nested => StatusOf(nested.Result),
+        IStatusCodeHttpResult status => status.StatusCode,
+        _ => null
+    };
 }

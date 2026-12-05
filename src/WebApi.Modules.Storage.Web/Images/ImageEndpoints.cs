@@ -76,7 +76,7 @@ public static class ImageEndpoints
     {
         if (!TryParse(size, name, out var width, out var height, out var format)) return NotFound();
         var result = await sender.Send(new GetRenditionQuery(fileId, width, height, format, v, pinned), ct);
-        if (!result.IsSuccess) return NotFound();
+        if (!result.IsSuccess) return Gone.Is(result) ? result.ToProblem() : NotFound();
         var rendition = result.Value;
         if (!rendition.IsCurrent)
         {

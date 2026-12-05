@@ -55,7 +55,8 @@ public static class ItemDetails
         var item = reached.Item;
         var subfolders = item.IsFolder ? await store.WithSubfoldersAsync([item.Id], ct) : new HashSet<Guid>();
         var versions = item.Versions.OrderByDescending(v => v.Number)
-            .Select(v => new VersionDto(v.Number, v.Size, v.ContentType, v.CreatedAt, v.CreatedBy)).ToArray();
+            .Select(v => new VersionDto(v.Number, v.Size, v.ContentType, v.CreatedAt, v.CreatedBy,
+                item.WithdrawalOf(v.Number) is { } w ? Withdrawals.WithdrawalReasons.Name(w.Reason) : null)).ToArray();
         return new ItemDetail(ItemDto.From(item, reached.Rights, subfolders.Contains(item.Id)), ItemViews.Path(reached.Chain), versions);
     }
 }

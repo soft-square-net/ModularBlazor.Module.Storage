@@ -107,6 +107,9 @@ public interface IStorageStore
     /// <summary>A kept rendition by its key.</summary>
     Task<Rendition?> RenditionAsync(string key, CancellationToken ct);
 
+    /// <summary>Every kept rendition of a file (a withdrawal deletes those of the withdrawn versions).</summary>
+    Task<IReadOnlyList<Rendition>> RenditionsOfAsync(Guid itemId, CancellationToken ct);
+
     /// <summary>Records a kept rendition and saves; false when it was recorded already (by another request).</summary>
     Task<bool> TryAddRenditionAsync(Rendition rendition, CancellationToken ct);
 

@@ -60,6 +60,7 @@ public sealed class Item : AggregateRoot<Guid>, ITenantOwned
 
     private readonly List<AccessEntry> _entries = [];
     private readonly List<FileVersion> _versions = [];
+    private readonly List<Withdrawal> _withdrawals = [];
 
     private Item() { } // EF Core
 
@@ -90,6 +91,8 @@ public sealed class Item : AggregateRoot<Guid>, ITenantOwned
     /// <summary>Images: the point every crop keeps in view, as fractions of the width and height (null: the centre).</summary>
     public double? FocalX { get; private set; }
     public double? FocalY { get; private set; }
+    /// <summary>Files: every withdrawal (takedown) of the file or of one of its versions, the ended ones too (its history).</summary>
+    public IReadOnlyList<Withdrawal> Withdrawals => _withdrawals;
 
     public DateTimeOffset CreatedAt { get; private set; }
     public string CreatedBy { get; private set; } = "";
@@ -106,6 +109,16 @@ public sealed class Item : AggregateRoot<Guid>, ITenantOwned
     public bool IsSystem => Role != FolderRole.Normal;
     public string? Extension => IsFolder ? null : ItemNames.Extension(Name);
     public FileVersion? Current => _versions.FirstOrDefault(v => v.Number == CurrentVersion);
+
+    /// <summary>The active withdrawal that covers version <paramref name="number"/> (the whole-file one first), or null.</summary>
+    public Withdrawal? WithdrawalOf(int number) =>
+        _withdrawals.Where(w => w.Covers(number)).OrderBy(w => w.FileVersion is null ? 0 : 1).FirstOrDefault();
+
+    /// <summary>Whether version <paramref name="number"/> may never be handed out (see <see cref="Withdrawal"/>).</summary>
+    public bool IsWithdrawn(int number) => WithdrawalOf(number) is not null;
+
+    /// <summary>The active withdrawal of the current version, or null.</summary>
+    public Withdrawal? CurrentWithdrawal => IsFolder || CurrentVersion == 0 ? null : WithdrawalOf(CurrentVersion);
 
     /// <summary>The ids of the folders above this item, from the top down.</summary>
     public IReadOnlyList<Guid> AncestorIds() =>
@@ -317,6 +330,7 @@ public sealed class Item : AggregateRoot<Guid>, ITenantOwned
     {
         var old = VersionOf(number);
         if (number == CurrentVersion) throw new DomainException($"Version {number} is the current version.");
+        if (IsWithdrawn(number)) throw new DomainException($"Version {number} of '{Name}' is withdrawn: it cannot be made current again.");
         AddVersion(FileVersion.Create(old.BlobKey, old.Size, old.ContentType, by, now), by, now, scan);
         return Current!;
     }
@@ -355,6 +369,52 @@ public sealed class Item : AggregateRoot<Guid>, ITenantOwned
             string.Join(',', removed.Select(v => v.Number.ToString(System.Globalization.CultureInfo.InvariantCulture))));
         return removed;
     }
+
+    /// <summary>
+    /// Withdraws the file (<paramref name="fileVersion"/> null: every version) or one version. Refused when the same
+    /// scope is already withdrawn, when the version does not exist, or when the whole file is already withdrawn for it.
+    /// </summary>
+    public Withdrawal Withdraw(int? fileVersion, WithdrawalReason reason, string? note, string by, DateTimeOffset now)
+    {
+        if (IsFolder) throw new DomainException("A folder cannot be withdrawn; withdraw its files.");
+        EnsureNotDeleted();
+        if (fileVersion is { } number)
+        {
+            if (_versions.All(v => v.Number != number)) throw new DomainException($"'{Name}' has no version {number}.");
+            if (IsWithdrawn(number)) throw new DomainException($"Version {number} of '{Name}' is already withdrawn.");
+        }
+        else if (_withdrawals.Any(w => w.IsActive && w.FileVersion is null))
+            throw new DomainException($"'{Name}' is already withdrawn.");
+        var withdrawal = Withdrawal.Create(fileVersion, reason, note, _versions.Count == 0 ? 0 : _versions.Max(v => v.Number), by, now);
+        _withdrawals.Add(withdrawal);
+        Touch(by, now);
+        Happened(StorageEventTypes.Withdrawn, by, now, WithdrawalDetail(withdrawal), fileVersion);
+        return withdrawal;
+    }
+
+    /// <summary>
+    /// Ends the active withdrawal of the file (<paramref name="fileVersion"/> null) or of that version: its versions may be
+    /// served again (unless another withdrawal still covers them). Returns the withdrawal it ended.
+    /// </summary>
+    public Withdrawal Reinstate(int? fileVersion, string by, DateTimeOffset now)
+    {
+        if (IsFolder) throw new DomainException("A folder is never withdrawn.");
+        EnsureNotDeleted();
+        var withdrawal = _withdrawals.FirstOrDefault(w => w.IsActive && w.FileVersion == fileVersion);
+        if (withdrawal is null)
+        {
+            if (fileVersion is { } number && _withdrawals.Any(w => w.IsActive && w.FileVersion is null && w.Covers(number)))
+                throw new DomainException($"Version {number} of '{Name}' is withdrawn with the whole file: reinstate the file.");
+            throw new DomainException(fileVersion is { } n ? $"Version {n} of '{Name}' is not withdrawn." : $"'{Name}' is not withdrawn.");
+        }
+        withdrawal.Reinstate(by, now);
+        Touch(by, now);
+        Happened(StorageEventTypes.Reinstated, by, now, WithdrawalDetail(withdrawal), fileVersion);
+        return withdrawal;
+    }
+
+    /// <summary>The feed's detail of a withdrawal: its reason class only (the note can be confidential).</summary>
+    private static string WithdrawalDetail(Withdrawal w) => w.Reason.ToString().ToLowerInvariant();
 
     /// <summary>
     /// Records something that happened to the file without changing it (a hold placed or released, its bytes moved to
@@ -434,10 +494,13 @@ public sealed class Item : AggregateRoot<Guid>, ITenantOwned
     }
 
     /// <summary>The event for the outbox, when this is not a system folder (they are made and kept by the module).</summary>
-    private void Happened(string type, string by, DateTimeOffset now, string? detail = null)
+    private void Happened(string type, string by, DateTimeOffset now, string? detail = null) =>
+        Happened(type, by, now, detail, IsFolder ? null : CurrentVersion);
+
+    private void Happened(string type, string by, DateTimeOffset now, string? detail, int? fileVersion)
     {
         if (IsSystem) return;
-        Raise(new ItemEvent(type, Id, Kind, Name, ParentId, IsFolder ? null : CurrentVersion, by, now, detail));
+        Raise(new ItemEvent(type, Id, Kind, Name, ParentId, fileVersion, by, now, detail));
     }
 
     /// <summary>The event for the outbox when the item is removed for good (the purge removes rows; nothing else raises it).</summary>
