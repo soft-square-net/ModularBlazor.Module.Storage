@@ -88,7 +88,9 @@ playground/    Aspire AppHost: the platform (from a Platform checkout) with this
   an owner module and its own reference (`content` / `post:42`, `archiving` / `snapshot:7`), which Storage never reads;
   the owner releases its holds (one by one, or every hold of a reference at once). Holds are placed and released by
   callers with `storage.lifecycle` (other modules' services) or `storage.admin`; a **legal hold** is released only with
-  `storage.legal-holds` or `storage.admin`. "Previous versions" shows a file's holds.
+  `storage.legal-holds` or `storage.admin`. "Previous versions" shows a file's holds. A hold on **one version** (not a
+  legal one) also keeps that version readable at its own public address while the file moves on: see "Pinned versions"
+  below. The office editor never overwrites a held version in place; its next save makes a new version.
 - **Version retention** (per tenant, `KeepVersions` and `KeepVersionDays` in the placement): the sweeper removes
   earlier versions beyond the newest N (the current one counts) and those replaced more than N days ago; never the
   current version, never a held one.
@@ -142,6 +144,8 @@ Under `/api/storage`, tenant-bound (header `X-Tenant`, the host name or the toke
 | `GET /items/{id}/holds` | A file's holds (Read attributes, or `storage.lifecycle`) |
 | `POST /items/{id}/holds` (`storage.lifecycle`) | `{ fileVersion?, owner, reference, reason?, legal }`: hold a file or one version; the same hold again answers the one there |
 | `DELETE /holds/{id}`, `POST /holds/release` (`storage.lifecycle`) | Release one hold, or every hold of `{ owner, reference }` (legal holds need `storage.legal-holds`) |
+| `GET /holds?owner=&reference=` (`storage.lifecycle`) | Every hold of `{ owner, reference }` on any file: with `GET /items/{id}/holds` the reverse index both ways (the files a published post pins, the posts that pin a file) |
+| `PUT /holds/sync` (`storage.lifecycle`) | `{ owner, reference, holds: [{ itemId, fileVersion? }], reason? }`: makes the owner's holds for the reference exactly these, in one save; answers `{ placed, released, problems }` (legal holds are never released; a missing file or version is a problem, the rest goes through) |
 | `GET /tiers`, `GET /items/{id}/tiers` | The tiers the tenant can use; where a file's versions are kept and moves under way |
 | `POST /items/tier` (`storage.lifecycle`) | `{ itemIds, tier, currentVersionOnly }`: move files' bytes to a tier, in the background |
 | `GET /events?after=&take=` (`storage.events` or `storage.admin`) | The change feed: events after an id, oldest first (`take` up to 500, default 100), `last` (the id to ask after next) and `more`. The newest `Storage:EventDelay` is held back, so a slower transaction's event is never skipped |
@@ -160,8 +164,10 @@ Anonymous (no token; the tenant is in the URL):
 | --- | --- |
 | `GET /shares/{tenant}/{token}?folderId=` | Open a link: the shared item, or a folder in it (header `X-Share-Password` when it has one); 401 for a missing or wrong password, 404 when it no longer works |
 | `GET /shares/{tenant}/{token}/files/{fileId}/link?inline=` | A short-lived download link of a file in the share; counts a download |
-| `GET /images/{tenant}/{fileId}` | The same image info for a file in a public folder (cached a minute), for renderers of published pages |
+| `GET /images/{tenant}/{fileId}?fileVersion=` | The same image info for a file in a public folder (cached a minute), for renderers of published pages; with `fileVersion`, that version while a hold pins it (its `path` ends in `/v{n}`), else the current one |
 | `GET /public/{tenant}/{fileId}/{w}x{h}/{slug}.{webp\|jpg}?v={version}` | A rendition (see "Image renditions"): the bytes, `immutable`, for the current version; a redirect to the current URL (cached a minute) for an old or missing one |
+| `GET /public/{tenant}/{fileId}/v{n}/{w}x{h}/{slug}.{webp\|jpg}?v={version}` | A pinned version's rendition (see "Pinned versions"): `immutable` while a hold pins version `n`; once nobody pins it, a redirect (cached a minute) to the file's current URL |
+| `GET /public/{tenant}/{fileId}/v{n}/{name}` | A pinned version of a file in a public folder: a redirect to a short-lived link to version `n` while a hold pins it, else to the current version |
 | `GET /public/{tenant}/{fileId}/{name}` | A file in a public folder: a redirect to a short-lived link (cached a minute). On the local disk the `Location` is a path (`/api/storage/links/{token}`), so a gateway or proxy in front must route `/api/storage/*` at the root of the address readers use; on S3 it is the presigned URL |
 
 ## Image renditions
@@ -230,6 +236,36 @@ in the recycle bin is 404.
 ```
 
 `og:image` is the `1.91:1` crop at `1200x630`; JSON-LD `image` lists the 16:9, 4:3 and 1:1 crops.
+
+## Pinned versions (published posts)
+
+A published post must keep showing the file it went live with until it is republished or taken down, even when someone
+uploads a new version or edits the image. So a public file has, besides its current address, one address **per pinned
+version**:
+
+```
+/api/storage/public/{tenant}/{fileId}/v{n}/{w}x{h}/{slug}.{format}?v={version}   a rendition of version n
+/api/storage/public/{tenant}/{fileId}/v{n}/{name}                                 version n itself
+```
+
+- **What pins a version**: a hold on that very version (`fileVersion` set) that is not a legal hold. Content places one per
+  file version a live post shows (owner `content`, reference `post:{id}`, through `PUT /holds/sync`) when it publishes
+  or republishes the post, and releases them when the post is unpublished or taken down (`POST /holds/release`). A
+  whole-file hold or a legal hold publishes nothing: a legal hold keeps evidence, and an old version nobody pins stays
+  private (a file is often replaced because its old bytes were wrong).
+- **The info**: `GET /images/{tenant}/{fileId}?fileVersion=3` (signed in: `GET /items/{id}/image?fileVersion=3`) answers
+  version 3's size, `version` hash, crops and `fileVersion: 3`, with `path` ending in `/v3`, so a renderer builds the URLs
+  exactly as for the current version (step 2 above). Every image info now says which `fileVersion` it describes.
+- **When the pin goes**: a URL of a version nobody pins any more redirects (`302`, cached a minute) to the file's
+  current URL: what a republish would show. Its kept renditions are swept like any old version's; a pinned version's
+  renditions are kept while it is pinned.
+- **The focal point** belongs to the file, not to a version: moving it re-cuts a pinned version's crops too (the `v`
+  hash changes and the old URL redirects to the new one, still of the pinned bytes). The picture itself never changes.
+- **The office editor** never overwrites a held version in place (its autosave would change what readers see): the
+  save makes a new version.
+- **Setting up**: Content's service client (`Content:Render:ServiceClientId`) needs the platform permission
+  `storage.lifecycle` in each tenant to place and release the holds. Without it posts still publish, unpinned (their
+  public addresses show the file's current version). Arabic: `docs/pinned-versions.ar.md`.
 
 ## Office editor
 

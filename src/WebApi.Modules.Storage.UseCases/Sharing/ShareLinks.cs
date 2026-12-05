@@ -116,9 +116,11 @@ public sealed class OpenSharedFileHandler(IStorageStore store, IBlobStores store
 
 /// <summary>
 /// A file in a public folder (anonymous, for &lt;img&gt; and links in published pages): a short-lived URL to it, for a
-/// redirect (the module's own signed link is a path only).
+/// redirect (the module's own signed link is a path only). <paramref name="FileVersion"/>: a pinned version
+/// (<c>/public/{tenant}/{id}/v{n}/{name}</c>), served while it may be read by number (<see cref="Images.PinnedVersions"/>);
+/// otherwise the current version, as a republish would show.
 /// </summary>
-public sealed record OpenPublicFileQuery(Guid FileId) : IQuery<Result<DownloadLink>>;
+public sealed record OpenPublicFileQuery(Guid FileId, int? FileVersion = null) : IQuery<Result<DownloadLink>>;
 
 public sealed class OpenPublicFileHandler(IStorageStore store, IBlobStores stores, IDownloadTickets tickets, ITenantContext tenant, TimeProvider clock,
     IOptions<StorageOptions> options) : IQueryHandler<OpenPublicFileQuery, Result<DownloadLink>>
@@ -127,8 +129,12 @@ public sealed class OpenPublicFileHandler(IStorageStore store, IBlobStores store
     {
         var chain = await store.ChainAsync(query.FileId, ct);
         // Not found whether it is missing, private or deleted: a public URL tells nothing about private files.
-        if (chain is null || chain.Any(i => i.IsDeleted) || chain[^1].IsFolder || !chain.Any(i => i.IsPublic) || chain[^1].Current is not { } version)
+        if (chain is null || chain.Any(i => i.IsDeleted) || chain[^1].IsFolder || !chain.Any(i => i.IsPublic) || chain[^1].Current is not { } current)
             return Result<DownloadLink>.NotFound("Not found.");
+        var version = query.FileVersion is { } pinned && pinned != current.Number
+                      && await Images.PinnedVersions.ServableAsync(store, chain[^1], pinned, ct)
+            ? chain[^1].Versions.First(v => v.Number == pinned)
+            : current;
         if (!(await FileVersions.SafeAsync(store, chain[^1], version, ct)).IsSuccess) return Result<DownloadLink>.NotFound("Not found.");
         var lifetime = options.Value.DownloadLinkLifetime;
         var url = await FileVersions.LinkAsync(store, stores, tickets, tenant.Required.Id, chain[^1], version, true, lifetime, ct, forRedirect: true);

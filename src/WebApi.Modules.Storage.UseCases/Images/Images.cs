@@ -36,7 +36,9 @@ public sealed record ImageCropDto(string Name, double Ratio, IReadOnlyList<Image
 /// point, the current <see cref="Version"/>, a readable <see cref="Slug"/>, the formats, and the sizes of the whole image
 /// (crop "original") and of each crop. A rendition's URL is
 /// <c>{Path}/{width}x{height}/{slug}.{webp|avif|jpg}?v={Version}</c>; <see cref="Path"/> is null when the file is not in
-/// a public folder (no anonymous URL).
+/// a public folder (no anonymous URL). <see cref="FileVersion"/> is the Storage version the info describes; asked for a
+/// pinned version (<c>?fileVersion=3</c>), <see cref="Path"/> ends in <c>/v3</c>, so the URLs keep showing those bytes
+/// after the file gets a new version, for as long as a hold pins it (<see cref="PinnedVersions"/>).
 /// </summary>
 public sealed record ImageInfo(
     Guid FileId,
@@ -50,10 +52,15 @@ public sealed record ImageInfo(
     string Slug,
     IReadOnlyList<string> Formats,
     string? Path,
-    IReadOnlyList<ImageCropDto> Crops);
+    IReadOnlyList<ImageCropDto> Crops,
+    int FileVersion = 0);
 
-/// <summary>A rendition to send: its bytes, or (when the URL's version is not the current one) the current URL's version.</summary>
-public sealed record RenditionResult(BlobContent? Content, string ContentType, string Version)
+/// <summary>
+/// A rendition to send: its bytes, or (when the URL's version is not the current one) the current URL's version.
+/// <see cref="Unpinned"/>: the URL named a file version that is no longer pinned; go to the file's current URL (no
+/// <c>/v{n}</c> segment) with <see cref="Version"/>.
+/// </summary>
+public sealed record RenditionResult(BlobContent? Content, string ContentType, string Version, bool Unpinned = false)
 {
     public bool IsCurrent => Content is not null;
 }
@@ -81,10 +88,14 @@ public sealed class ImageSources(IStorageStore store, IBlobStores stores, IImage
         public string RenditionVersion => Renditions.Version(Item.Id, Version.BlobKey, Focal);
     }
 
-    /// <summary>The image behind a file, or NotFound (not an image, not clean, not readable, missing bytes).</summary>
-    public async Task<Result<Source>> OpenAsync(Item item, CancellationToken ct)
+    /// <summary>
+    /// The image behind a file (its current version, or version <paramref name="fileVersion"/>), or NotFound (not an
+    /// image, no such version, not clean, not readable, missing bytes).
+    /// </summary>
+    public async Task<Result<Source>> OpenAsync(Item item, CancellationToken ct, int? fileVersion = null)
     {
-        if (item.IsFolder || item.Current is not { } version || !RenditionSources.Supports(version.ContentType))
+        var chosen = item.IsFolder ? null : fileVersion is { } number ? item.Versions.FirstOrDefault(v => v.Number == number) : item.Current;
+        if (chosen is not { } version || !RenditionSources.Supports(version.ContentType))
             return Result<Source>.NotFound("Not an image.");
         var blob = (await store.BlobsAsync([version.BlobKey], ct)).FirstOrDefault();
         if (blob is null || blob.Scan != ScanStatus.Clean || blob.Thumbnail == ThumbnailState.Failed || version.Size > options.Value.ThumbnailMaxBytes)
@@ -112,37 +123,58 @@ public sealed class ImageSources(IStorageStore store, IBlobStores stores, IImage
         var focal = source.Focal;
         return new ImageInfo(source.Item.Id, source.Item.Name, width, height, focal.X, focal.Y, source.Item.FocalX is not null,
             source.RenditionVersion, Renditions.SlugOfFile(source.Item.Name),
-            renderer.Formats.Order().Select(Renditions.Extension).ToArray(), path, crops);
+            renderer.Formats.Order().Select(Renditions.Extension).ToArray(), path, crops, source.Version.Number);
     }
 
     private static ImageSize[] Sizes(int width, int height, CropRatio? crop) =>
         Renditions.Sizes(width, height, crop).Select(s => new ImageSize(s.Width, s.Height)).ToArray();
 
-    /// <summary>The anonymous address of a public file's renditions (under the module's <c>/api/storage</c>).</summary>
-    public static string PublicPath(string tenantId, Guid fileId) => $"/api/storage/public/{Uri.EscapeDataString(tenantId)}/{fileId}";
+    /// <summary>
+    /// The anonymous address of a public file's renditions (under the module's <c>/api/storage</c>); with
+    /// <paramref name="pinned"/>, of that version's (<c>.../v3</c>).
+    /// </summary>
+    public static string PublicPath(string tenantId, Guid fileId, int? pinned = null) =>
+        $"/api/storage/public/{Uri.EscapeDataString(tenantId)}/{fileId}{(pinned is { } n ? "/" + PinnedVersions.Segment(n) : "")}";
 
     /// <summary>Whether a file is readable without signing in: in a public folder, nothing on the way deleted.</summary>
     public static bool IsPublic(IReadOnlyList<Item> chain) => !chain.Any(i => i.IsDeleted) && chain.Any(i => i.IsPublic);
 }
 
-/// <summary>An image's sizes, focal point and rendition version, for the caller who may read it (the image editor).</summary>
-public sealed record GetImageInfoQuery(Guid Id) : IQuery<Result<ImageInfo>>;
+/// <summary>
+/// An image's sizes, focal point and rendition version, for the caller who may read it (the image editor, a signed-in
+/// renderer). <paramref name="FileVersion"/>: that version instead of the current one (any version the caller may read);
+/// its <see cref="ImageInfo.Path"/> is the pinned public path while a hold pins it, the file's own path when it is the
+/// current version, and null otherwise (no anonymous URL shows those bytes).
+/// </summary>
+public sealed record GetImageInfoQuery(Guid Id, int? FileVersion = null) : IQuery<Result<ImageInfo>>;
 
-public sealed class GetImageInfoHandler(ItemAccess access, ImageSources images, ITenantContext tenant) : IQueryHandler<GetImageInfoQuery, Result<ImageInfo>>
+public sealed class GetImageInfoHandler(ItemAccess access, ImageSources images, IStorageStore store, ITenantContext tenant)
+    : IQueryHandler<GetImageInfoQuery, Result<ImageInfo>>
 {
     public async ValueTask<Result<ImageInfo>> Handle(GetImageInfoQuery query, CancellationToken ct)
     {
         var reached = await access.ReachAsync(query.Id, StorageRights.ListFolder, ct);
         if (!reached.IsSuccess) return reached.As<ImageInfo>();
-        var source = await images.OpenAsync(reached.Value.Item, ct);
+        var item = reached.Value.Item;
+        var source = await images.OpenAsync(item, ct, query.FileVersion);
         if (!source.IsSuccess) return source.As<ImageInfo>();
-        var path = ImageSources.IsPublic(reached.Value.Chain) ? ImageSources.PublicPath(tenant.Required.Id, query.Id) : null;
+        string? path = null;
+        if (ImageSources.IsPublic(reached.Value.Chain))
+        {
+            var number = source.Value.Version.Number;
+            if (query.FileVersion is null) path = ImageSources.PublicPath(tenant.Required.Id, query.Id);
+            else if (await PinnedVersions.ServableAsync(store, item, number, ct)) path = ImageSources.PublicPath(tenant.Required.Id, query.Id, number);
+        }
         return images.Info(source.Value, path);
     }
 }
 
-/// <summary>The same for a file in a public folder, anonymous (for renderers of published pages).</summary>
-public sealed record GetPublicImageInfoQuery(Guid FileId) : IQuery<Result<ImageInfo>>;
+/// <summary>
+/// The same for a file in a public folder, anonymous (for renderers of published pages). With
+/// <paramref name="FileVersion"/>, that version while it may be read by number (<see cref="PinnedVersions"/>), its path
+/// ending in <c>/v{n}</c>; a version nobody pins (any more) answers the current one, as a republish would.
+/// </summary>
+public sealed record GetPublicImageInfoQuery(Guid FileId, int? FileVersion = null) : IQuery<Result<ImageInfo>>;
 
 public sealed class GetPublicImageInfoHandler(IStorageStore store, ImageSources images, ITenantContext tenant)
     : IQueryHandler<GetPublicImageInfoQuery, Result<ImageInfo>>
@@ -152,9 +184,11 @@ public sealed class GetPublicImageInfoHandler(IStorageStore store, ImageSources 
         var chain = await store.ChainAsync(query.FileId, ct);
         // Not found whether it is missing, private or deleted: a public URL tells nothing about private files.
         if (chain is null || !ImageSources.IsPublic(chain)) return Result<ImageInfo>.NotFound("Not found.");
-        var source = await images.OpenAsync(chain[^1], ct);
+        var item = chain[^1];
+        int? pinned = query.FileVersion is { } number && await PinnedVersions.ServableAsync(store, item, number, ct) ? number : null;
+        var source = await images.OpenAsync(item, ct, pinned);
         if (!source.IsSuccess) return Result<ImageInfo>.NotFound("Not found.");
-        return images.Info(source.Value, ImageSources.PublicPath(tenant.Required.Id, query.FileId));
+        return images.Info(source.Value, ImageSources.PublicPath(tenant.Required.Id, query.FileId, pinned));
     }
 }
 
@@ -185,9 +219,12 @@ public sealed class SetFocalPointHandler(ItemAccess access, ImageSources images,
 /// A rendition of a file in a public folder (anonymous): <paramref name="Width"/>×<paramref name="Height"/> must be one
 /// the image offers (<see cref="Renditions.Resolve"/>), in a format the renderer encodes. When
 /// <paramref name="Version"/> is the current one, the bytes (made and kept on first request); otherwise the current
-/// version, for a redirect.
+/// version, for a redirect. <paramref name="FileVersion"/>: a pinned version's rendition (<c>/v{n}/</c> URLs): served
+/// while that version may be read by number (<see cref="PinnedVersions"/>); otherwise the answer says to go to the
+/// current URL (<see cref="RenditionResult.Unpinned"/>).
 /// </summary>
-public sealed record GetRenditionQuery(Guid FileId, int Width, int Height, RenditionFormat Format, string? Version) : IQuery<Result<RenditionResult>>;
+public sealed record GetRenditionQuery(Guid FileId, int Width, int Height, RenditionFormat Format, string? Version, int? FileVersion = null)
+    : IQuery<Result<RenditionResult>>;
 
 public sealed class GetRenditionHandler(IStorageStore store, IBlobStores stores, ImageSources images, IImageRenderer renderer, TimeProvider clock,
     ILoggerFactory loggers) : IQueryHandler<GetRenditionQuery, Result<RenditionResult>>
@@ -201,7 +238,16 @@ public sealed class GetRenditionHandler(IStorageStore store, IBlobStores stores,
     {
         var chain = await store.ChainAsync(query.FileId, ct);
         if (chain is null || !ImageSources.IsPublic(chain) || !renderer.Formats.Contains(query.Format)) return Result<RenditionResult>.NotFound("Not found.");
-        var opened = await images.OpenAsync(chain[^1], ct);
+        var item = chain[^1];
+        if (query.FileVersion is { } pinned && !await PinnedVersions.ServableAsync(store, item, pinned, ct))
+        {
+            // Nobody pins it (any more): the current version's URL, without the version segment.
+            var current = await images.OpenAsync(item, ct);
+            return current.IsSuccess
+                ? new RenditionResult(null, Renditions.ContentType(query.Format), current.Value.RenditionVersion, Unpinned: true)
+                : Result<RenditionResult>.NotFound("Not found.");
+        }
+        var opened = await images.OpenAsync(item, ct, query.FileVersion);
         if (!opened.IsSuccess) return Result<RenditionResult>.NotFound("Not found.");
         var source = opened.Value;
         var spec = Renditions.Resolve(source.Size.Width, source.Size.Height, query.Width, query.Height, query.Format);
@@ -267,11 +313,17 @@ public sealed class RenditionSweeper(IStorageStore store, IBlobStores stores, Ti
         {
             var renditions = await store.RenditionsToCheckAsync(now - Recheck, Batch, ct);
             if (renditions.Count == 0) break;
-            var items = (await store.ItemsAsync(renditions.Select(r => r.ItemId).Distinct().ToArray(), ct)).ToDictionary(i => i.Id);
+            var ids = renditions.Select(r => r.ItemId).Distinct().ToArray();
+            var items = (await store.ItemsAsync(ids, ct)).ToDictionary(i => i.Id);
+            var holds = (await store.HoldsOfAsync(ids, ct)).ToLookup(h => h.ItemId);
+            // The versions in use: the current one, and those a hold pins for public pages (PinnedVersions).
+            var inUse = items.Values.Where(i => !i.IsDeleted).ToDictionary(i => i.Id, i => PinnedVersions.Servable(i, holds[i.Id])
+                .Select(n => i.Versions.First(v => v.Number == n))
+                .Select(v => Renditions.Version(i.Id, v.BlobKey, FocalPoint.Of(i.FocalX, i.FocalY)))
+                .ToHashSet(StringComparer.Ordinal));
             foreach (var rendition in renditions)
             {
-                if (items.TryGetValue(rendition.ItemId, out var item) && !item.IsDeleted && item.Current is { } version
-                    && Renditions.Version(item.Id, version.BlobKey, FocalPoint.Of(item.FocalX, item.FocalY)) == rendition.Version)
+                if (inUse.TryGetValue(rendition.ItemId, out var versions) && versions.Contains(rendition.Version))
                 {
                     rendition.Checked(now);
                     continue;

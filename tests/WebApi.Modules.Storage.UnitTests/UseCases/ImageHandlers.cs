@@ -20,6 +20,7 @@ public class ImageHandlers
     private readonly Item _private;
     private readonly Dictionary<string, Blob> _blobs = [];
     private readonly Dictionary<string, Rendition> _renditions = [];
+    private readonly List<soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate.Hold> _holds = [];
 
     public ImageHandlers()
     {
@@ -42,7 +43,125 @@ public class ImageHandlers
         });
         _f.Store.ItemsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(call => _f.Items.Where(i => call.Arg<IReadOnlyCollection<Guid>>().Contains(i.Id)).ToArray());
+        _f.Store.HoldsOfAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(call =>
+            _holds.Where(h => call.Arg<IReadOnlyCollection<Guid>>().Contains(h.ItemId)).ToArray());
         _images = new ImageSources(_f.Store, _f.Stores, _renderer, Options.Create(new StorageOptions()));
+    }
+
+    private void Hold(Item file, int? version, bool legal = false) =>
+        _holds.Add(soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate.Hold.Place(file.Id, version, "content", "post:42", null, legal, "svc", Now));
+
+    /// <summary>A second version of the file (new bytes), now the current one.</summary>
+    private void NewVersion(Item file)
+    {
+        var key = $"t/acme/2026/12/{Guid.NewGuid():N}";
+        _blobs[key] = Blob.Create(key, "", 3, Now);
+        file.AddVersion(FileVersion.Create(key, 3, "image/jpeg", "ana", Now), "ana", Now);
+    }
+
+    private Result<RenditionResult> Pinned(Item file, int fileVersion, int width, int height, string? version) =>
+        new GetRenditionHandler(_f.Store, _f.Stores, _images, _renderer, _f.Clock, NullLoggerFactory.Instance)
+            .Handle(new GetRenditionQuery(file.Id, width, height, RenditionFormat.Webp, version, fileVersion), Ct).AsTask().Result;
+
+    private ImageInfo PublicInfo(Item file, int fileVersion) =>
+        new GetPublicImageInfoHandler(_f.Store, _images, _f.Tenant).Handle(new GetPublicImageInfoQuery(file.Id, fileVersion), Ct).AsTask().Result.Value;
+
+    [Fact]
+    public void APinnedVersionKeepsItsPublicAddressAfterTheFileGetsANewOne()
+    {
+        var file = Image(_public);
+        var first = file.Current!.BlobKey;
+        Hold(file, 1);
+        NewVersion(file);
+
+        var info = PublicInfo(file, 1);
+
+        info.FileVersion.ShouldBe(1);
+        info.Path.ShouldBe($"/api/storage/public/acme/{file.Id}/v1");
+        info.Version.ShouldBe(Renditions.Version(file.Id, first, FocalPoint.Center));
+        var rendition = Pinned(file, 1, 640, 360, info.Version).Value;
+        rendition.IsCurrent.ShouldBeTrue();
+        _renditions.Keys.ShouldContain(k => k.StartsWith(first + ".r", StringComparison.Ordinal)); // cut from the pinned bytes
+        // The current URL shows the new version.
+        PublicInfo(file).FileVersion.ShouldBe(2);
+        PublicInfo(file).Path.ShouldBe($"/api/storage/public/acme/{file.Id}");
+    }
+
+    [Fact]
+    public void AVersionNobodyPinsIsNotPublicByNumber()
+    {
+        var file = Image(_public);
+        NewVersion(file);
+
+        var info = PublicInfo(file, 1);
+
+        info.FileVersion.ShouldBe(2); // the current one, as a republish would show
+        info.Path.ShouldBe($"/api/storage/public/acme/{file.Id}");
+        var rendition = Pinned(file, 1, 640, 360, "000000000000").Value;
+        rendition.IsCurrent.ShouldBeFalse();
+        rendition.Unpinned.ShouldBeTrue();
+        rendition.Version.ShouldBe(PublicInfo(file).Version);
+    }
+
+    [Fact]
+    public void AWholeFileOrLegalHoldPublishesNoOldVersion()
+    {
+        var file = Image(_public);
+        Hold(file, null);
+        Hold(file, 1, legal: true);
+        NewVersion(file);
+
+        PublicInfo(file, 1).FileVersion.ShouldBe(2);
+        Pinned(file, 1, 640, 360, null).Value.Unpinned.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ReleasingThePinSendsItsUrlsToTheCurrentVersion()
+    {
+        var file = Image(_public);
+        Hold(file, 1);
+        NewVersion(file);
+        var pinned = PublicInfo(file, 1).Version;
+        Pinned(file, 1, 640, 360, pinned).Value.IsCurrent.ShouldBeTrue();
+
+        _holds.Clear();
+
+        var after = Pinned(file, 1, 640, 360, pinned).Value;
+        after.Unpinned.ShouldBeTrue();
+        after.Version.ShouldBe(PublicInfo(file).Version);
+    }
+
+    [Fact]
+    public void SignedInTheOldVersionHasAPublicPathOnlyWhilePinned()
+    {
+        var file = Image(_public);
+        NewVersion(file);
+        var handler = new GetImageInfoHandler(_f.Access, _images, _f.Store, _f.Tenant);
+
+        var unpinned = handler.Handle(new GetImageInfoQuery(file.Id, 1), Ct).AsTask().Result.Value;
+        Hold(file, 1);
+        var pinned = handler.Handle(new GetImageInfoQuery(file.Id, 1), Ct).AsTask().Result.Value;
+
+        unpinned.FileVersion.ShouldBe(1);
+        unpinned.Path.ShouldBeNull();
+        pinned.Path.ShouldBe($"/api/storage/public/acme/{file.Id}/v1");
+    }
+
+    [Fact]
+    public void TheSweepKeepsRenditionsOfAPinnedVersion()
+    {
+        var file = Image(_public);
+        var first = file.Current!.BlobKey;
+        Hold(file, 1);
+        NewVersion(file);
+        var pinned = Renditions.Version(file.Id, first, FocalPoint.Center);
+        var kept = RenditionRow.Create(first + ".r" + pinned + ".640x360.webp", file.Id, pinned, "", 3, Now.AddDays(-1));
+        _f.Store.RenditionsToCheckAsync(Arg.Any<DateTimeOffset>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new List<RenditionRow> { kept });
+
+        var deleted = new RenditionSweeper(_f.Store, _f.Stores, _f.Clock, NullLoggerFactory.Instance).SweepAsync(Ct).Result;
+
+        deleted.ShouldBe(0);
+        _f.Store.DidNotReceive().Remove(kept);
     }
 
     private Item Image(Item folder, string name = "Cairo Metro.jpg", string type = "image/jpeg")
@@ -86,7 +205,7 @@ public class ImageHandlers
             .Status.ShouldBe(ResultStatus.NotFound);
         Rendition(file, 640, 360, null).Status.ShouldBe(ResultStatus.NotFound);
         // Signed in, the editor still gets it, without a public path.
-        new GetImageInfoHandler(_f.Access, _images, _f.Tenant).Handle(new GetImageInfoQuery(file.Id), Ct).AsTask().Result.Value.Path.ShouldBeNull();
+        new GetImageInfoHandler(_f.Access, _images, _f.Store, _f.Tenant).Handle(new GetImageInfoQuery(file.Id), Ct).AsTask().Result.Value.Path.ShouldBeNull();
     }
 
     [Fact]

@@ -7,6 +7,8 @@ public sealed record PlaceHoldRequest(int? FileVersion, string Owner, string Ref
 
 public sealed record ReleaseHoldsRequest(string Owner, string Reference);
 
+public sealed record SyncHoldsRequest(string Owner, string Reference, IReadOnlyList<WantedHold> Holds, string? Reason = null);
+
 public sealed record SetTierRequest(IReadOnlyList<Guid> ItemIds, StorageTier Tier, bool CurrentVersionOnly = false);
 
 /// <summary>
@@ -37,6 +39,16 @@ public static class HoldEndpoints
                 (await sender.Send(new ReleaseHoldsCommand(request.Owner, request.Reference), ct)).ToOkResult())
             .WithName("Storage_ReleaseHolds")
             .WithSummary("Release every hold an owner placed for a reference, on any file; answers how many (legal holds stay unless you may release them).");
+
+        app.MapGet("/holds", async (string owner, string reference, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new GetHoldsByReferenceQuery(owner, reference), ct)).ToOkResult())
+            .WithName("Storage_GetHoldsByReference")
+            .WithSummary("Every hold an owner placed for a reference, on any file (storage.lifecycle): e.g. the file versions a published post pins (owner content, reference post:42).");
+
+        app.MapPut("/holds/sync", async (SyncHoldsRequest request, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new SyncHoldsCommand(request.Owner, request.Reference, request.Holds, request.Reason), ct)).ToOkResult())
+            .WithName("Storage_SyncHolds")
+            .WithSummary("Make an owner's holds for a reference exactly these files and versions, in one save (storage.lifecycle): missing ones are placed, others released (never legal holds). Files that cannot be held are reported.");
 
         app.MapGet("/tiers", async (ISender sender, CancellationToken ct) => (await sender.Send(new GetTiersQuery(), ct)).ToOkResult())
             .WithName("Storage_GetTiers")
