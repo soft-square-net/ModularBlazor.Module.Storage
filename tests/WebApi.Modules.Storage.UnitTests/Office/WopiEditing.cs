@@ -159,6 +159,22 @@ public sealed class WopiEditing
     }
 
     [Fact]
+    public async Task AnAutosaveNeverOverwritesAHeldVersion()
+    {
+        await LockAsync(WopiLockOperation.Lock, "L1");
+        await SaveAsync("L1", autosave: true);
+        var pinned = _file.Current!.BlobKey;
+        // A published post pins version 2 (MD2): its bytes must stay what readers see.
+        var hold = soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate.Hold.Place(_file.Id, 2, "content", "post:42", null, false, "svc", Now);
+        _f.Store.HoldsOfAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([hold]);
+
+        (await SaveAsync("L1", autosave: true, length: 30)).Value.Outcome.ShouldBe(WopiSaveOutcome.Saved);
+
+        _file.Versions.Count.ShouldBe(3); // a new version, not an overwrite
+        _file.Versions.Single(v => v.Number == 2).BlobKey.ShouldBe(pinned);
+    }
+
+    [Fact]
     public async Task ASaveReleasesTheBytesItOverwrites()
     {
         await LockAsync(WopiLockOperation.Lock, "L1");

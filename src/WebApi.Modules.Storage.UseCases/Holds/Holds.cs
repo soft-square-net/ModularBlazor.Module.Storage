@@ -107,6 +107,103 @@ public sealed class ReleaseHoldsHandler(IStorageStore store, StorageCaller calle
     }
 }
 
+/// <summary>
+/// Every hold an owner placed for a reference, on any file (<c>storage.lifecycle</c> or a Storage admin): with
+/// <see cref="GetHoldsQuery"/> (a file's holds) it is the reverse index both ways, e.g. the files a published post pins
+/// (<c>content</c>, <c>post:42</c>) and the posts that pin a file.
+/// </summary>
+public sealed record GetHoldsByReferenceQuery(string Owner, string Reference) : IQuery<Result<IReadOnlyList<HoldDto>>>;
+
+public sealed class GetHoldsByReferenceHandler(IStorageStore store, StorageCaller caller) : IQueryHandler<GetHoldsByReferenceQuery, Result<IReadOnlyList<HoldDto>>>
+{
+    public async ValueTask<Result<IReadOnlyList<HoldDto>>> Handle(GetHoldsByReferenceQuery query, CancellationToken ct)
+    {
+        if (!await caller.ManagesLifecycleAsync(ct)) return Result<IReadOnlyList<HoldDto>>.Forbidden(StorageMessages.Denied);
+        string owner, reference;
+        try
+        {
+            owner = Hold.NormalizeOwner(query.Owner);
+            reference = Hold.NormalizeReference(query.Reference);
+        }
+        catch (DomainException e) { return Result<IReadOnlyList<HoldDto>>.Invalid(new ValidationError(e.Message)); }
+        var holds = await store.HoldsByReferenceAsync(owner, reference, ct);
+        return holds.OrderBy(h => h.CreatedAt).Select(HoldDto.From).ToList();
+    }
+}
+
+/// <summary>One file (or version) an owner wants held for a reference.</summary>
+public sealed record WantedHold(Guid ItemId, int? FileVersion);
+
+/// <summary>What a sync did: the holds placed, the ones released, and the wanted ones that could not be held (with why).</summary>
+public sealed record HoldSyncResult(IReadOnlyList<HoldDto> Placed, IReadOnlyList<HoldDto> Released, IReadOnlyList<HoldSyncProblem> Problems);
+
+public sealed record HoldSyncProblem(Guid ItemId, int? FileVersion, string Reason);
+
+/// <summary>
+/// Makes an owner's holds for a reference exactly <paramref name="Holds"/> (<c>storage.lifecycle</c> or a Storage admin):
+/// places the missing ones and releases the others, in one save. Content calls it when a post is published or
+/// republished (the file versions the live version shows); releasing them all is <see cref="ReleaseHoldsCommand"/>.
+/// Legal holds are never released here. A wanted file that is missing, in the recycle bin, a folder or without that
+/// version is reported, not held; the rest still goes through.
+/// </summary>
+public sealed record SyncHoldsCommand(string Owner, string Reference, IReadOnlyList<WantedHold> Holds, string? Reason = null)
+    : ICommand<Result<HoldSyncResult>>;
+
+public sealed class SyncHoldsHandler(IStorageStore store, StorageCaller caller) : ICommandHandler<SyncHoldsCommand, Result<HoldSyncResult>>
+{
+    public const int MaxHolds = 500;
+
+    public async ValueTask<Result<HoldSyncResult>> Handle(SyncHoldsCommand command, CancellationToken ct)
+    {
+        if (!await caller.ManagesLifecycleAsync(ct)) return Result<HoldSyncResult>.Forbidden(StorageMessages.Denied);
+        if (command.Holds.Count > MaxHolds) return Result<HoldSyncResult>.Invalid(new ValidationError($"At most {MaxHolds} holds at once."));
+        string owner, reference;
+        try
+        {
+            owner = Hold.NormalizeOwner(command.Owner);
+            reference = Hold.NormalizeReference(command.Reference);
+        }
+        catch (DomainException e) { return Result<HoldSyncResult>.Invalid(new ValidationError(e.Message)); }
+
+        var wanted = command.Holds.Distinct().ToList();
+        var existing = await store.HoldsByReferenceAsync(owner, reference, ct);
+        var files = (await store.ItemsAsync(wanted.Select(w => w.ItemId).Distinct().ToArray(), ct)).ToDictionary(i => i.Id);
+        var placed = new List<Hold>();
+        var problems = new List<HoldSyncProblem>();
+        var keep = new HashSet<Guid>();
+        foreach (var w in wanted)
+        {
+            if (existing.FirstOrDefault(h => h.ItemId == w.ItemId && h.IsSame(w.FileVersion, owner, reference)) is { } known)
+            {
+                keep.Add(known.Id);
+                continue;
+            }
+            if (!files.TryGetValue(w.ItemId, out var file) || file.IsDeleted || file.IsFolder)
+            {
+                problems.Add(new(w.ItemId, w.FileVersion, StorageMessages.NotFound));
+                continue;
+            }
+            if (w.FileVersion is { } number && file.Versions.All(v => v.Number != number))
+            {
+                problems.Add(new(w.ItemId, w.FileVersion, $"'{file.Name}' has no version {number}."));
+                continue;
+            }
+            try
+            {
+                var hold = Hold.Place(file.Id, w.FileVersion, owner, reference, command.Reason, legal: false, caller.UserId, caller.Now);
+                store.Add(hold);
+                file.Noted(StorageEventTypes.HoldPlaced, caller.UserId, caller.Now, HoldEvents.Detail(hold));
+                placed.Add(hold);
+            }
+            catch (DomainException e) { problems.Add(new(w.ItemId, w.FileVersion, e.Message)); }
+        }
+        var released = existing.Where(h => !keep.Contains(h.Id) && !h.Legal).ToList();
+        if (placed.Count > 0 && released.Count == 0) await store.SaveAsync(ct);
+        await HoldEvents.ReleaseAsync(store, released, caller, ct); // saves when it releases any
+        return new HoldSyncResult([.. placed.Select(HoldDto.From)], [.. released.Select(HoldDto.From)], problems);
+    }
+}
+
 /// <summary>Why an item cannot go away: it is held, or (a folder) something below it is.</summary>
 public static class HoldGuard
 {

@@ -49,7 +49,9 @@ public sealed class RenditionRoutes : IAsyncDisposable
         _sender.Send(Arg.Any<GetRenditionQuery>(), Arg.Any<CancellationToken>()).Returns(call =>
         {
             var query = call.Arg<GetRenditionQuery>();
-            var result = query.Version == Version
+            // Version 9 of a file is one nobody pins (any more).
+            var result = query.FileVersion == 9 ? new RenditionResult(null, Renditions.ContentType(query.Format), Version, Unpinned: true)
+                : query.Version == Version
                 ? new RenditionResult(new BlobContent(new MemoryStream([1, 2, 3]), 3), Renditions.ContentType(query.Format), Version)
                 : new RenditionResult(null, Renditions.ContentType(query.Format), Version);
             return new ValueTask<Result<RenditionResult>>(result);
@@ -125,6 +127,58 @@ public sealed class RenditionRoutes : IAsyncDisposable
         response.Headers.Location!.OriginalString.ShouldBe("/api/storage/links/x");
         await _sender.DidNotReceive().Send(Arg.Any<GetRenditionQuery>(), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task APinnedVersionIsServedImmutableAtItsOwnAddress()
+    {
+        var file = Guid.NewGuid();
+
+        var response = await GetAsync($"/api/storage/public/acme/{file}/v3/640x360/cairo-metro.webp?v={Version}");
+
+        ((int)response.StatusCode).ShouldBe(200);
+        response.Headers.CacheControl!.ToString().ShouldBe("public, max-age=31536000, immutable");
+        await _sender.Received(1).Send(new GetRenditionQuery(file, 640, 360, RenditionFormat.Webp, Version, 3), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task APinnedVersionWithAnOldHashStaysPinned()
+    {
+        var file = Guid.NewGuid();
+
+        var response = await GetAsync($"/api/storage/public/acme/{file}/v3/640x360/cairo-metro.webp?v=000000000000");
+
+        ((int)response.StatusCode).ShouldBe(302);
+        response.Headers.Location!.OriginalString.ShouldBe($"/api/storage/public/acme/{file}/v3/640x360/cairo-metro.webp?v={Version}");
+    }
+
+    [Fact]
+    public async Task AVersionNobodyPinsRedirectsToTheFilesCurrentUrl()
+    {
+        var file = Guid.NewGuid();
+
+        var response = await GetAsync($"/api/storage/public/acme/{file}/v9/640x360/cairo-metro.webp?v={Version}");
+
+        ((int)response.StatusCode).ShouldBe(302);
+        response.Headers.CacheControl!.ToString().ShouldBe("public, max-age=60");
+        response.Headers.Location!.OriginalString.ShouldBe($"/api/storage/public/acme/{file}/640x360/cairo-metro.webp?v={Version}");
+    }
+
+    [Fact]
+    public async Task APinnedFileAddressAsksForThatVersion()
+    {
+        var file = Guid.NewGuid();
+
+        var response = await GetAsync($"/api/storage/public/acme/{file}/v2/report.pdf");
+
+        ((int)response.StatusCode).ShouldBe(302);
+        await _sender.Received(1).Send(new OpenPublicFileQuery(file, 2), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("/api/storage/public/acme/f/v3/640x360/a.webp", "/api/storage/public/acme/f/640x360/a.webp")]
+    [InlineData("/api/storage/public/acme/f/640x360/a.webp", "/api/storage/public/acme/f/640x360/a.webp")]
+    public void TheUnpinnedPathDropsOnlyTheVersionSegment(string path, string expected) =>
+        ImageEndpoints.UnpinnedPath(path).ShouldBe(expected);
 
     public async ValueTask DisposeAsync()
     {

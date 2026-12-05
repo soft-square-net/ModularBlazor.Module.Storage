@@ -64,6 +64,57 @@ public class HoldHandlers
         (await new GetHoldsHandler(_f.Store, _f.Access, _f.Caller).Handle(new GetHoldsQuery(file.Id), Ct)).Value.Single().Owner.ShouldBe("content");
     }
 
+    private Task<Result<HoldSyncResult>> SyncAsync(params WantedHold[] holds) =>
+        new SyncHoldsHandler(_f.Store, _f.Caller).Handle(new SyncHoldsCommand("content", "post:42", holds, "published"), Ct).AsTask();
+
+    [Fact]
+    public async Task ASyncPlacesWhatIsMissingAndReleasesTheRest()
+    {
+        var lead = FileWithBlob(_root, "lead.jpg");
+        var old = FileWithBlob(_root, "old.jpg");
+        await PlaceAsync(old, 1);
+        await PlaceAsync(lead, 1);
+        await PlaceAsync(old, null, legal: true);
+
+        var result = (await SyncAsync(new WantedHold(lead.Id, 1), new WantedHold(lead.Id, 1))).Value;
+
+        result.Placed.ShouldBeEmpty(); // lead v1 was held already
+        result.Released.Single().ItemId.ShouldBe(old.Id);
+        _holds.Select(h => (h.ItemId, h.FileVersion, h.Legal)).ShouldBe([(lead.Id, 1, false), (old.Id, (int?)null, true)], ignoreOrder: true);
+
+        var next = (await SyncAsync(new WantedHold(lead.Id, 1), new WantedHold(old.Id, 1))).Value;
+        next.Placed.Single().ItemId.ShouldBe(old.Id);
+        next.Released.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ASyncReportsFilesItCannotHold()
+    {
+        var lead = FileWithBlob(_root, "lead.jpg");
+
+        var result = (await SyncAsync(new WantedHold(lead.Id, 7), new WantedHold(Guid.NewGuid(), null), new WantedHold(lead.Id, 1))).Value;
+
+        result.Placed.Single().FileVersion.ShouldBe(1);
+        result.Problems.Count.ShouldBe(2);
+        result.Problems.ShouldContain(p => p.FileVersion == 7 && p.Reason.Contains("no version 7"));
+    }
+
+    [Fact]
+    public async Task HoldsByReferenceAreTheReverseIndexForLifecycleCallers()
+    {
+        var lead = FileWithBlob(_root, "lead.jpg");
+        await PlaceAsync(lead, 1);
+        await PlaceAsync(lead, 1, reference: "post:43");
+
+        var found = await new GetHoldsByReferenceHandler(_f.Store, _f.Caller).Handle(new GetHoldsByReferenceQuery("Content", "post:42"), Ct);
+        found.Value.Single().Reference.ShouldBe("post:42");
+
+        _f.Scopes.HasPermissionAsync(StoragePermissions.Lifecycle, Arg.Any<CancellationToken>()).Returns(false);
+        (await new GetHoldsByReferenceHandler(_f.Store, _f.Caller).Handle(new GetHoldsByReferenceQuery("content", "post:42"), Ct))
+            .Status.ShouldBe(ResultStatus.Forbidden);
+        (await SyncAsync(new WantedHold(lead.Id, 1))).Status.ShouldBe(ResultStatus.Forbidden);
+    }
+
     [Fact]
     public async Task OnlyLifecycleCallersPlaceHolds()
     {

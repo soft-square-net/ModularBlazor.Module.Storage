@@ -1259,7 +1259,7 @@
         "tags": [
           "Storage"
         ],
-        "summary": "An image's upright size, focal point, rendition version and the sizes of each crop (Read data). Path is set when the file is in a public folder.",
+        "summary": "An image's upright size, focal point, rendition version and the sizes of each crop (Read data), of the current version or of fileVersion. Path is set when the file is in a public folder (a pinned version's path ends in /v{n}, only while a hold pins it).",
         "operationId": "Storage_GetImageInfo",
         "parameters": [
           {
@@ -1269,6 +1269,14 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "fileVersion",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
             }
           }
         ],
@@ -1625,6 +1633,79 @@
         }
       }
     },
+    "/api/storage/holds": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Every hold an owner placed for a reference, on any file (storage.lifecycle): e.g. the file versions a published post pins (owner content, reference post:42).",
+        "operationId": "Storage_GetHoldsByReference",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reference",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HoldDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/holds/sync": {
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Make an owner's holds for a reference exactly these files and versions, in one save (storage.lifecycle): missing ones are placed, others released (never legal holds). Files that cannot be held are reported.",
+        "operationId": "Storage_SyncHolds",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncHoldsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldSyncResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/tiers": {
       "get": {
         "tags": [
@@ -1872,7 +1953,7 @@
         "tags": [
           "Storage"
         ],
-        "summary": "A public image's size, focal point, rendition version and the sizes of each crop (anonymous), for renderers of published pages.",
+        "summary": "A public image's size, focal point, rendition version and the sizes of each crop (anonymous), for renderers of published pages; with fileVersion, that version while a hold pins it (its path ends in /v{n}), else the current one.",
         "operationId": "Storage_GetPublicImageInfo",
         "parameters": [
           {
@@ -1890,6 +1971,14 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "fileVersion",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
             }
           }
         ],
@@ -2495,6 +2584,58 @@
           }
         }
       },
+      "HoldSyncProblem": {
+        "required": [
+          "itemId",
+          "fileVersion",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "HoldSyncResult": {
+        "required": [
+          "placed",
+          "released",
+          "problems"
+        ],
+        "type": "object",
+        "properties": {
+          "placed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HoldDto"
+            }
+          },
+          "released": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HoldDto"
+            }
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HoldSyncProblem"
+            }
+          }
+        }
+      },
       "ImageCropDto": {
         "required": [
           "name",
@@ -2584,6 +2725,11 @@
             "items": {
               "$ref": "#/components/schemas/ImageCropDto"
             }
+          },
+          "fileVersion": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -3623,6 +3769,34 @@
           }
         }
       },
+      "SyncHoldsRequest": {
+        "required": [
+          "owner",
+          "reference",
+          "holds"
+        ],
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "holds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WantedHold"
+            }
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "TiersDto": {
         "required": [
           "available"
@@ -3738,6 +3912,26 @@
           },
           "createdBy": {
             "type": "string"
+          }
+        }
+      },
+      "WantedHold": {
+        "required": [
+          "itemId",
+          "fileVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       }

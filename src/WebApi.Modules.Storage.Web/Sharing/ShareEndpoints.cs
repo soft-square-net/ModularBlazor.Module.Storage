@@ -84,6 +84,24 @@ public static class ShareEndpoints
             .WithName("Storage_OpenSharedFile")
             .WithSummary("A short-lived URL for a file the link shares (anonymous); counts as a download.");
 
+        // A pinned version (MD2): /public/{tenant}/{fileId}/v3/{name}, while a hold pins it; else the current version.
+        app.MapGet("/public/{tenant}/{fileId:guid}/{pin:regex(^v[0-9]{{1,6}}$)}/{name}", async Task<Results<RedirectHttpResult, ProblemHttpResult>> (
+                string tenant, Guid fileId, string pin, HttpContext http, CancellationToken ct) =>
+                await InTenantAsync<RedirectHttpResult>(http, tenant, async Task<Results<RedirectHttpResult, ProblemHttpResult>> (sender) =>
+                {
+                    if (!soft.square.net.WebApi.Modules.Storage.UseCases.Images.PinnedVersions.TryParse(pin, out var number))
+                        return TypedResults.Problem("Not found.", statusCode: StatusCodes.Status404NotFound);
+                    var link = await sender.Send(new OpenPublicFileQuery(fileId, number), ct);
+                    if (!link.IsSuccess) return link.ToProblem();
+                    http.Response.Headers.CacheControl = "public, max-age=60";
+                    var url = link.Value.Url;
+                    return TypedResults.Redirect(url.IsAbsoluteUri ? url.AbsoluteUri : url.OriginalString);
+                }))
+            .AllowAnonymous()
+            .TenantOptional()
+            .ExcludeFromDescription()
+            .WithName("Storage_OpenPinnedPublicFile");
+
         app.MapGet("/public/{tenant}/{fileId:guid}/{**name}", async Task<Results<RedirectHttpResult, ProblemHttpResult>> (string tenant, Guid fileId,
                 HttpContext http, CancellationToken ct) =>
                 await InTenantAsync<RedirectHttpResult>(http, tenant, async Task<Results<RedirectHttpResult, ProblemHttpResult>> (sender) =>

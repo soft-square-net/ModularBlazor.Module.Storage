@@ -148,7 +148,10 @@ public sealed class PutWopiFileHandler(WopiAccess wopi, IStorageStore store, Sto
         var written = await writes.WriteAsync(command.Data, command.Length, contentType, now, ct);
         try
         {
-            if (held is not null && held.Overwrites(item.CurrentVersion))
+            // A version another module holds (a published post pins it, a legal hold keeps it) is never overwritten in
+            // place: the save makes a new version instead.
+            if (held is not null && held.Overwrites(item.CurrentVersion)
+                && !(await store.HoldsOfAsync([item.Id], ct)).Any(h => h.Keeps(item.CurrentVersion)))
             {
                 var replaced = item.RewriteCurrentVersion(written.Key, command.Length, user, now, written.Scan);
                 foreach (var blob in await store.BlobsAsync([replaced], ct)) blob.Release();
