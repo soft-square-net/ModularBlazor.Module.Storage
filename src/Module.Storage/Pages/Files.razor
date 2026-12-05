@@ -31,7 +31,7 @@
   @if (_uploaded is { } uploaded)
   {
     <div class="st-banner" role="status">
-      <span>@L["{0} files uploaded.", uploaded.Files.Count]</span>
+      <span>@UploadedText(uploaded.Files.Count)</span>
       <button type="button" class="st-btn st-btn--primary" @onclick="DescribeUploadedAsync">@Label(uploaded.Handler)</button>
       <button type="button" class="st-btn" @onclick="DismissUploaded">@L["Not now"]</button>
     </div>

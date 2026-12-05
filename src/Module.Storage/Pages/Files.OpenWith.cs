@@ -243,9 +243,26 @@ public partial class Files
         return rows;
     }
 
+    /// <summary>
+    /// "N files uploaded." with the plural forms of the user's language. The keys are English texts; Arabic needs four
+    /// forms (one, two, 3–10, 11 and more), so 11 and more has its own key (an English text that reads the same).
+    /// </summary>
+    private string UploadedText(int count) => count switch
+    {
+        1 => L["1 file uploaded."],
+        2 => L["2 files uploaded."],
+        _ when count % 100 is >= 3 and <= 10 => L["{0} files uploaded.", count],
+        _ => L["{0} files were uploaded.", count],
+    };
+
+    /// <summary>
+    /// The rows a <c>file-details</c> lookup gives: the JSON list in the item's <c>rows</c> extra (by convention; the key
+    /// is read ignoring case, since a provider's lookup columns may keep their C# names, such as <c>Rows</c>).
+    /// </summary>
     internal static IEnumerable<DetailRow> ParseRows(LookupItem item)
     {
-        if (item.Extra is null || !item.Extra.TryGetValue("rows", out var json) || string.IsNullOrWhiteSpace(json)) return [];
+        var json = item.Extra?.FirstOrDefault(e => string.Equals(e.Key, "rows", StringComparison.OrdinalIgnoreCase)).Value;
+        if (string.IsNullOrWhiteSpace(json)) return [];
         try
         {
             return (JsonSerializer.Deserialize<List<DetailRow>>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [])
