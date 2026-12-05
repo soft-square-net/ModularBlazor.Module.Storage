@@ -13,7 +13,7 @@ public sealed class ThumbnailLinks(IStorageStore store, IBlobStores stores, IDow
     /// <summary>The DTOs with <see cref="ItemDto.ThumbnailUrl"/> set where there is a thumbnail.</summary>
     public async Task<IReadOnlyList<ItemDto>> AddAsync(IReadOnlyList<Item> items, IReadOnlyList<ItemDto> dtos, CancellationToken ct)
     {
-        var current = items.Where(i => !i.IsFolder && i.Scan == ScanStatus.Clean && i.Current is not null)
+        var current = items.Where(i => !i.IsFolder && i.Scan == ScanStatus.Clean && i.Current is not null && i.CurrentWithdrawal is null)
             .ToDictionary(i => i.Id, i => i.Current!.BlobKey);
         if (current.Count == 0) return dtos;
         var blobs = (await store.BlobsAsync(current.Values.Distinct().ToArray(), ct))

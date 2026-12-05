@@ -199,6 +199,9 @@ internal sealed class StorageStore(StorageDbContext db) : IStorageStore
 
     public Task<Rendition?> RenditionAsync(string key, CancellationToken ct) => db.Renditions.FirstOrDefaultAsync(r => r.Id == key, ct);
 
+    public async Task<IReadOnlyList<Rendition>> RenditionsOfAsync(Guid itemId, CancellationToken ct) =>
+        await db.Renditions.Where(r => r.ItemId == itemId).ToListAsync(ct);
+
     public async Task<bool> TryAddRenditionAsync(Rendition rendition, CancellationToken ct)
     {
         db.Renditions.Add(rendition);

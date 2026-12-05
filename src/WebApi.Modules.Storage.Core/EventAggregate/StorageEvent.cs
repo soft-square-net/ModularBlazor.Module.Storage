@@ -29,6 +29,13 @@ public static class StorageEventTypes
     public const string VersionsPruned = "file.versions-pruned";
     /// <summary>The current version's bytes moved to another tier; <see cref="StorageEvent.Detail"/> is "{from} {to}" (Hot, Cool, Archive).</summary>
     public const string Tiered = "file.tiered";
+    /// <summary>
+    /// The file (<see cref="StorageEvent.FileVersion"/> null) or one version was withdrawn (taken down);
+    /// <see cref="StorageEvent.Detail"/> is the reason class: legal, rights or editorial (never the note).
+    /// </summary>
+    public const string Withdrawn = "file.withdrawn";
+    /// <summary>A withdrawal ended; <see cref="StorageEvent.Detail"/> as for <see cref="Withdrawn"/>.</summary>
+    public const string Reinstated = "file.reinstated";
 }
 
 /// <summary>

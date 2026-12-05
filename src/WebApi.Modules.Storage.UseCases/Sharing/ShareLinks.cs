@@ -18,6 +18,7 @@ public sealed class CreateShareLinkHandler(IStorageStore store, ItemAccess acces
     {
         var reached = await access.ReachAsync(command.Id, StorageRights.Share, ct);
         if (!reached.IsSuccess) return reached.As<ShareLinkDto>();
+        if (reached.Value.Item.CurrentWithdrawal is not null) return Gone.Of<ShareLinkDto>(reached.Value.Item.Name);
         if (!reached.Value.Item.IsFolder && reached.Value.Item.Scan != ScanStatus.Clean)
             return Result<ShareLinkDto>.Conflict(FileVersions.NotSafe(reached.Value.Item.Name, reached.Value.Item.Scan, null));
         if ((await store.LinksOfAsync(command.Id, ct)).Count >= MaxLinksPerItem)
@@ -131,11 +132,15 @@ public sealed class OpenPublicFileHandler(IStorageStore store, IBlobStores store
         // Not found whether it is missing, private or deleted: a public URL tells nothing about private files.
         if (chain is null || chain.Any(i => i.IsDeleted) || chain[^1].IsFolder || !chain.Any(i => i.IsPublic) || chain[^1].Current is not { } current)
             return Result<DownloadLink>.NotFound("Not found.");
+        // A withdrawn version is gone (410), never replaced by the current one.
+        if (query.FileVersion is { } asked && chain[^1].Versions.Any(v => v.Number == asked) && chain[^1].IsWithdrawn(asked))
+            return Gone.Of<DownloadLink>(chain[^1].Name);
         var version = query.FileVersion is { } pinned && pinned != current.Number
                       && await Images.PinnedVersions.ServableAsync(store, chain[^1], pinned, ct)
             ? chain[^1].Versions.First(v => v.Number == pinned)
             : current;
-        if (!(await FileVersions.SafeAsync(store, chain[^1], version, ct)).IsSuccess) return Result<DownloadLink>.NotFound("Not found.");
+        var safe = await FileVersions.SafeAsync(store, chain[^1], version, ct);
+        if (!safe.IsSuccess) return Gone.Is(safe) ? safe.As<DownloadLink>() : Result<DownloadLink>.NotFound("Not found.");
         var lifetime = options.Value.DownloadLinkLifetime;
         var url = await FileVersions.LinkAsync(store, stores, tickets, tenant.Required.Id, chain[^1], version, true, lifetime, ct, forRedirect: true);
         return new DownloadLink(url, clock.GetUtcNow() + lifetime);

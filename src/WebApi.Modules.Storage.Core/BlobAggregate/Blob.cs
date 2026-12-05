@@ -126,6 +126,20 @@ public sealed class Blob : AggregateRoot<string>, ITenantOwned
 
     public void ThumbnailMade(bool made) => Thumbnail = made ? ThumbnailState.Ready : ThumbnailState.Failed;
 
+    /// <summary>The thumbnail was deleted (its file was withdrawn): none until it is asked for again.</summary>
+    public void ThumbnailDropped()
+    {
+        if (Thumbnail == ThumbnailState.Ready) Thumbnail = ThumbnailState.None;
+    }
+
+    /// <summary>Asks the processor for a thumbnail again (a withdrawn file reinstated); returns whether it will make one.</summary>
+    public bool ThumbnailWanted()
+    {
+        if (Thumbnail != ThumbnailState.None || Scan == ScanStatus.Infected) return false;
+        Thumbnail = ThumbnailState.Pending;
+        return true;
+    }
+
     /// <summary>A new key for a tenant's blob; never derived from a file name.</summary>
     public static string NewKey(string tenantId, DateTimeOffset now) =>
         $"t/{tenantId}/{now.UtcDateTime:yyyy}/{now.UtcDateTime:MM}/{Guid.CreateVersion7(now):N}";

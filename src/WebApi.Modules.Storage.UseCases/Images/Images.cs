@@ -97,6 +97,7 @@ public sealed class ImageSources(IStorageStore store, IBlobStores stores, IImage
         var chosen = item.IsFolder ? null : fileVersion is { } number ? item.Versions.FirstOrDefault(v => v.Number == number) : item.Current;
         if (chosen is not { } version || !RenditionSources.Supports(version.ContentType))
             return Result<Source>.NotFound("Not an image.");
+        if (item.IsWithdrawn(version.Number)) return Gone.Of<Source>(item.Name);
         var blob = (await store.BlobsAsync([version.BlobKey], ct)).FirstOrDefault();
         if (blob is null || blob.Scan != ScanStatus.Clean || blob.Thumbnail == ThumbnailState.Failed || version.Size > options.Value.ThumbnailMaxBytes)
             return Result<Source>.NotFound("Not an image that can be resized.");
@@ -185,9 +186,11 @@ public sealed class GetPublicImageInfoHandler(IStorageStore store, ImageSources 
         // Not found whether it is missing, private or deleted: a public URL tells nothing about private files.
         if (chain is null || !ImageSources.IsPublic(chain)) return Result<ImageInfo>.NotFound("Not found.");
         var item = chain[^1];
+        // A withdrawn version is gone, not replaced by the current one.
+        if (query.FileVersion is { } asked && item.Versions.Any(v => v.Number == asked) && item.IsWithdrawn(asked)) return Gone.Of<ImageInfo>(item.Name);
         int? pinned = query.FileVersion is { } number && await PinnedVersions.ServableAsync(store, item, number, ct) ? number : null;
         var source = await images.OpenAsync(item, ct, pinned);
-        if (!source.IsSuccess) return Result<ImageInfo>.NotFound("Not found.");
+        if (!source.IsSuccess) return Gone.Is(source) ? source.As<ImageInfo>() : Result<ImageInfo>.NotFound("Not found.");
         return images.Info(source.Value, ImageSources.PublicPath(tenant.Required.Id, query.FileId, pinned));
     }
 }
@@ -239,16 +242,18 @@ public sealed class GetRenditionHandler(IStorageStore store, IBlobStores stores,
         var chain = await store.ChainAsync(query.FileId, ct);
         if (chain is null || !ImageSources.IsPublic(chain) || !renderer.Formats.Contains(query.Format)) return Result<RenditionResult>.NotFound("Not found.");
         var item = chain[^1];
+        // A withdrawn version is gone (410), never redirected to another one.
+        if (query.FileVersion is { } asked && item.Versions.Any(v => v.Number == asked) && item.IsWithdrawn(asked)) return Gone.Of<RenditionResult>(item.Name);
         if (query.FileVersion is { } pinned && !await PinnedVersions.ServableAsync(store, item, pinned, ct))
         {
             // Nobody pins it (any more): the current version's URL, without the version segment.
             var current = await images.OpenAsync(item, ct);
             return current.IsSuccess
                 ? new RenditionResult(null, Renditions.ContentType(query.Format), current.Value.RenditionVersion, Unpinned: true)
-                : Result<RenditionResult>.NotFound("Not found.");
+                : Gone.Is(current) ? current.As<RenditionResult>() : Result<RenditionResult>.NotFound("Not found.");
         }
         var opened = await images.OpenAsync(item, ct, query.FileVersion);
-        if (!opened.IsSuccess) return Result<RenditionResult>.NotFound("Not found.");
+        if (!opened.IsSuccess) return Gone.Is(opened) ? opened.As<RenditionResult>() : Result<RenditionResult>.NotFound("Not found.");
         var source = opened.Value;
         var spec = Renditions.Resolve(source.Size.Width, source.Size.Height, query.Width, query.Height, query.Format);
         if (spec is null) return Result<RenditionResult>.NotFound("This image has no rendition of that size.");
@@ -317,7 +322,9 @@ public sealed class RenditionSweeper(IStorageStore store, IBlobStores stores, Ti
             var items = (await store.ItemsAsync(ids, ct)).ToDictionary(i => i.Id);
             var holds = (await store.HoldsOfAsync(ids, ct)).ToLookup(h => h.ItemId);
             // The versions in use: the current one, and those a hold pins for public pages (PinnedVersions).
+            // A withdrawn version's renditions are never in use.
             var inUse = items.Values.Where(i => !i.IsDeleted).ToDictionary(i => i.Id, i => PinnedVersions.Servable(i, holds[i.Id])
+                .Where(n => !i.IsWithdrawn(n))
                 .Select(n => i.Versions.First(v => v.Number == n))
                 .Select(v => Renditions.Version(i.Id, v.BlobKey, FocalPoint.Of(i.FocalX, i.FocalY)))
                 .ToHashSet(StringComparer.Ordinal));

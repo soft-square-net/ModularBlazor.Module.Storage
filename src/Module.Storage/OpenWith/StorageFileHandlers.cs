@@ -37,6 +37,15 @@ using soft.square.net.ModularBlazor.Abstractions.Files;
     },
     Permissions = new[] { StorageFileHandlers.AccessPermission, StorageFileHandlers.AdminPermission }, Icon = "edit", Priority = 100)]
 
+// Takedown (MD3a): withdraw a file or one version, and reinstate it, for holders of storage.withdraw. "Withdraw…" is
+// offered on files that are served, "Reinstate…" on withdrawn ones; both open the same dialog (history and both actions).
+[assembly: FileHandler(StorageFileHandlers.Withdraw, "Withdraw…", StorageFileHandlers.WithdrawDialog,
+    Verb = OpenWithVerbs.Describe, MimeTypes = new[] { "*/*" },
+    Permissions = new[] { StorageFileHandlers.WithdrawPermission, StorageFileHandlers.AdminPermission }, Icon = "eye-off", Priority = -50)]
+[assembly: FileHandler(StorageFileHandlers.Reinstate, "Reinstate…", StorageFileHandlers.WithdrawDialog,
+    Verb = OpenWithVerbs.Describe, MimeTypes = new[] { "*/*" },
+    Permissions = new[] { StorageFileHandlers.WithdrawPermission, StorageFileHandlers.AdminPermission }, Icon = "undo", Priority = -50)]
+
 namespace soft.square.net.Module.Storage.OpenWith;
 
 /// <summary>Storage's own file handlers and the dialogs they open.</summary>
@@ -55,6 +64,18 @@ public static class StorageFileHandlers
     /// the user may write it, else to read. Result <c>{ changed }</c> after an editing session.
     /// </summary>
     public const string OfficeDialog = "Module.Storage/office";
+
+    /// <summary>
+    /// Withdraw or reinstate a file: parameters <c>{ file: { id, name }, verb }</c>. Result <c>{ changed }</c> after a
+    /// withdrawal or a reinstatement.
+    /// </summary>
+    public const string WithdrawDialog = "Module.Storage/withdraw";
+
+    public const string Withdraw = "withdraw";
+    public const string Reinstate = "reinstate";
+
+    /// <summary>StoragePermissions.Withdraw of the server.</summary>
+    public const string WithdrawPermission = "storage.withdraw";
 
     public const string EditImage = "edit-image";
     public const string FocalPoint = "focal-point";

@@ -8,7 +8,7 @@ using soft.square.net.WebApi.Modules.Storage.Infrastructure.Data;
 
 #nullable disable
 
-namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.PostgreSql
+namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Migrations.PostgreSql
 {
     [DbContext(typeof(StorageDbContext))]
     partial class StorageDbContextModelSnapshot : ModelSnapshot
@@ -798,9 +798,59 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
                                 .HasForeignKey("ItemId");
                         });
 
+                    b.OwnsMany("soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate.Withdrawal", "Withdrawals", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid");
+
+                            b1.Property<DateTimeOffset>("At")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("By")
+                                .IsRequired()
+                                .HasMaxLength(128)
+                                .HasColumnType("character varying(128)");
+
+                            b1.Property<int?>("FileVersion")
+                                .HasColumnType("integer");
+
+                            b1.Property<Guid>("ItemId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Note")
+                                .HasMaxLength(1000)
+                                .HasColumnType("character varying(1000)");
+
+                            b1.Property<string>("Reason")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)");
+
+                            b1.Property<DateTimeOffset?>("ReinstatedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("ReinstatedBy")
+                                .HasMaxLength(128)
+                                .HasColumnType("character varying(128)");
+
+                            b1.Property<int>("ThroughVersion")
+                                .HasColumnType("integer");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("ItemId");
+
+                            b1.ToTable("file_withdrawals", "storage");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ItemId");
+                        });
+
                     b.Navigation("Entries");
 
                     b.Navigation("Versions");
+
+                    b.Navigation("Withdrawals");
                 });
 #pragma warning restore 612, 618
         }

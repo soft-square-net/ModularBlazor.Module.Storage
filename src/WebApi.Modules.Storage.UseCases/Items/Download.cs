@@ -70,11 +70,13 @@ public sealed class OpenTicketHandler(IDownloadTickets tickets, IBlobStores stor
 internal static class FileVersions
 {
     /// <summary>
-    /// Whether a version's bytes may be handed out (downloads, previews, share links, public folders): not while the
-    /// virus scanner has not passed them, never when it found something (the blob's verdict covers every copy).
+    /// Whether a version's bytes may be handed out (downloads, previews, share links, public folders, the office editor):
+    /// never when the version is withdrawn (410 Gone), not while the virus scanner has not passed them, never when it
+    /// found something (the blob's verdict covers every copy).
     /// </summary>
     public static async Task<Result> SafeAsync(IStorageStore store, Item item, FileVersion version, CancellationToken ct)
     {
+        if (item.IsWithdrawn(version.Number)) return Gone.Of(item.Name);
         var blob = (await store.BlobsAsync([version.BlobKey], ct)).FirstOrDefault();
         var scan = blob?.Scan ?? ScanStatus.Clean;
         return scan == ScanStatus.Clean ? Result.Success() : Result.Conflict(NotSafe(item.Name, scan, blob?.Threat));

@@ -7,7 +7,7 @@ using soft.square.net.WebApi.Modules.Storage.Infrastructure.Data;
 
 #nullable disable
 
-namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.MySql
+namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Migrations.MySql
 {
     [DbContext(typeof(StorageDbContext))]
     partial class StorageDbContextModelSnapshot : ModelSnapshot
@@ -790,9 +790,59 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
                                 .HasForeignKey("ItemId");
                         });
 
+                    b.OwnsMany("soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate.Withdrawal", "Withdrawals", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("char(36)");
+
+                            b1.Property<DateTime>("At")
+                                .HasColumnType("datetime(6)");
+
+                            b1.Property<string>("By")
+                                .IsRequired()
+                                .HasMaxLength(128)
+                                .HasColumnType("varchar(128)");
+
+                            b1.Property<int?>("FileVersion")
+                                .HasColumnType("int");
+
+                            b1.Property<Guid>("ItemId")
+                                .HasColumnType("char(36)");
+
+                            b1.Property<string>("Note")
+                                .HasMaxLength(1000)
+                                .HasColumnType("varchar(1000)");
+
+                            b1.Property<string>("Reason")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("varchar(20)");
+
+                            b1.Property<DateTime?>("ReinstatedAt")
+                                .HasColumnType("datetime(6)");
+
+                            b1.Property<string>("ReinstatedBy")
+                                .HasMaxLength(128)
+                                .HasColumnType("varchar(128)");
+
+                            b1.Property<int>("ThroughVersion")
+                                .HasColumnType("int");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("ItemId");
+
+                            b1.ToTable("file_withdrawals", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("ItemId");
+                        });
+
                     b.Navigation("Entries");
 
                     b.Navigation("Versions");
+
+                    b.Navigation("Withdrawals");
                 });
 #pragma warning restore 612, 618
         }

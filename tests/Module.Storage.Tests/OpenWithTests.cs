@@ -29,8 +29,8 @@ public sealed class OpenWithTests
     public void Storage_declares_its_handlers_on_its_own_dialogs()
     {
         var own = OpenWithCatalog.OwnHandlers();
-        Ids(own).ShouldBe(["Module.Storage:edit-image", "Module.Storage:focal-point", "Module.Storage:office-view", "Module.Storage:office-edit"],
-            ignoreOrder: true);
+        Ids(own).ShouldBe(["Module.Storage:edit-image", "Module.Storage:focal-point", "Module.Storage:office-view", "Module.Storage:office-edit",
+            "Module.Storage:withdraw", "Module.Storage:reinstate"], ignoreOrder: true);
 
         var edit = own.Single(h => h.Id == "Module.Storage:edit-image");
         edit.Verb.ShouldBe(OpenWithVerbs.Edit);
@@ -52,7 +52,7 @@ public sealed class OpenWithTests
     {
         var attribute = typeof(StorageFileHandlers).Assembly.GetCustomAttributesData()
             .Where(a => a.AttributeType.Name == "FileHandlerAttribute").ToList();
-        attribute.Count.ShouldBe(4);
+        attribute.Count.ShouldBe(6);
         attribute[0].AttributeType.FullName.ShouldBe("soft.square.net.ModularBlazor.Abstractions.Files.FileHandlerAttribute");
         attribute.ShouldAllBe(a => a.ConstructorArguments.Count == 3);
         // The named arguments the platform's inspector reads.
@@ -66,15 +66,16 @@ public sealed class OpenWithTests
         var catalog = Own();
         var photo = File("photo.JPG", "image/jpeg");
 
-        Ids(catalog.For(photo)).ShouldBe(["Module.Storage:edit-image", "Module.Storage:focal-point"]);
+        Ids(catalog.For(photo)).ShouldBe(["Module.Storage:edit-image", "Module.Storage:focal-point", "Module.Storage:withdraw"]);
         catalog.Default(photo, OpenWithVerbs.Edit)!.Id.ShouldBe("Module.Storage:edit-image");
         catalog.Default(photo).ShouldBeNull(); // no viewer: Open opens a new tab, as before
 
         var readOnly = File("photo.jpg", "image/jpeg", rights: Read);
-        catalog.For(readOnly).ShouldBeEmpty(); // both change the image or its renditions
-        catalog.For(File("photo.jpg", "image/jpeg", clean: false)).ShouldBeEmpty(); // not virus-checked yet
+        // Both change the image or its renditions; Withdraw… needs storage.withdraw, not the access list.
+        Ids(catalog.For(readOnly)).ShouldBe(["Module.Storage:withdraw"]);
+        Ids(catalog.For(File("photo.jpg", "image/jpeg", clean: false))).ShouldBe(["Module.Storage:withdraw"]); // not virus-checked yet: only a takedown
         catalog.For(File("photo.jpg", "image/jpeg", rights: 0)).ShouldBeEmpty();
-        catalog.For(File("anim.gif", "image/gif")).ShouldBeEmpty();
+        Ids(catalog.For(File("anim.gif", "image/gif"))).ShouldBe(["Module.Storage:withdraw"]); // any file can be taken down
     }
 
     [Fact]
@@ -106,7 +107,7 @@ public sealed class OpenWithTests
         var doc = catalog.Deny(File("a.docx", null)).ToHashSet();
         doc.ShouldContain("open-with:Module.Storage:office-view");  // Open
         doc.ShouldContain("open-with:Module.Storage:office-edit");  // the same editor
-        catalog.MenuIds.Count().ShouldBe(4);
+        catalog.MenuIds.Count().ShouldBe(6);
     }
 
     [Fact]
@@ -119,7 +120,7 @@ public sealed class OpenWithTests
         var catalog = new OpenWithCatalog(registry, [], Office);
         var photo = File("photo.png", "image/png");
 
-        Ids(catalog.For(photo)).ShouldBe(["Module.Viewer:view", "Module.Storage:edit-image", "Module.Storage:focal-point", "Module.Media:describe"]);
+        Ids(catalog.For(photo)).ShouldBe(["Module.Viewer:view", "Module.Storage:edit-image", "Module.Storage:focal-point", "Module.Media:describe", "Module.Storage:withdraw"]);
         catalog.Default(photo)!.Id.ShouldBe("Module.Viewer:view");
         var deny = catalog.Deny(photo).ToHashSet();
         deny.ShouldNotContain("open-with:Module.Media:describe");
@@ -245,5 +246,25 @@ public sealed class OpenWithTests
     private sealed class EmptyServices : IServiceProvider
     {
         public object? GetService(Type serviceType) => null;
+    }
+
+    [Fact]
+    public void Withdraw_is_offered_on_served_files_and_reinstate_on_withdrawn_ones()
+    {
+        var catalog = Own();
+        var served = File("lead.jpg", "image/jpeg");
+        var withdrawn = File("old.jpg", "image/jpeg", clean: false) with { Withdrawn = "legal" };
+
+        var forServed = Ids(catalog.For(served));
+        forServed.ShouldContain("Module.Storage:withdraw");
+        forServed.ShouldNotContain("Module.Storage:reinstate");
+
+        // A withdrawn file's bytes are not handed out: no View or Edit handler, only Reinstate (and other Describe ones).
+        var forWithdrawn = Ids(catalog.For(withdrawn));
+        forWithdrawn.ShouldContain("Module.Storage:reinstate");
+        forWithdrawn.ShouldNotContain("Module.Storage:withdraw");
+        forWithdrawn.ShouldNotContain("Module.Storage:edit-image");
+        forWithdrawn.ShouldNotContain("Module.Storage:focal-point");
+        catalog.Handlers.Single(h => h.Id == "Module.Storage:withdraw").Permissions.ShouldBe(["storage.withdraw", "storage.admin"]);
     }
 }

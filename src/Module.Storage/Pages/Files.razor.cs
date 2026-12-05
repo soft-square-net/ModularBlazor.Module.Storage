@@ -716,7 +716,11 @@ public partial class Files : ComponentBase, IAsyncDisposable
             contentType = item.ContentType,
             hasChildren = item.HasSubfolders,
             version = item.Version,
-            thumbnail = item.ThumbnailUrl?.ToString(),
+            thumbnail = item.Withdrawn is null ? item.ThumbnailUrl?.ToString() : null,
+            // The withdrawn badge: MudTail shows "type" in the Type column and on tiles, "icon" instead of the file's, "tooltip" on hover.
+            icon = item.Withdrawn is null ? null : "eyeOff",
+            type = item.Withdrawn is { } w ? WithdrawnText(w) : null,
+            tooltip = item.Withdrawn is { } t ? item.Name + "\n" + WithdrawnText(t) : null,
             properties = Properties(item, extra),
             deny = ItemDeny(item, folderRights)
                 .Concat(file.IsFolder ? OpenWithIds : _openWith.Deny(file))
@@ -730,8 +734,17 @@ public partial class Files : ComponentBase, IAsyncDisposable
     {
         var rows = new List<object>();
         if (item.Scan != ScanStatus.Clean) rows.Add(new { label = L["Virus check"].Value, value = ScanText(item.Scan) });
+        if (item.Withdrawn is { } w)
+            rows.Add(new { label = L["Withdrawn"].Value, value = $"{WithdrawnText(w)} · {w.At.ToLocalTime():g}" });
         if (extra is not null) rows.AddRange(extra.Select(r => new { label = r.Label, value = r.Value }));
         return rows.Count == 0 ? null : [.. rows];
+    }
+
+    /// <summary>"Withdrawn (legal)", "Version 3 withdrawn (rights)".</summary>
+    private string WithdrawnText(WithdrawnState w)
+    {
+        var reason = w.Reason switch { "legal" => L["Legal"].Value, "rights" => L["Rights"].Value, _ => L["Editorial"].Value };
+        return w.Version is { } v ? L["Version {0} withdrawn ({1})", v, reason].Value : L["Withdrawn ({0})", reason].Value;
     }
 
     private string ScanText(ScanStatus scan) => scan == ScanStatus.Infected
@@ -767,6 +780,8 @@ public partial class Files : ComponentBase, IAsyncDisposable
         if (item.Kind == ItemKind.Folder) deny.Add("download");
         // Not scanned yet, or infected: nothing hands its bytes out (the server refuses too).
         if (item.Kind == ItemKind.File && item.Scan != ScanStatus.Clean) deny.AddRange(["open", "download", "share"]); // Previous versions stays: restoring a clean one recovers the file
+        // Withdrawn: nothing hands its bytes out or copies them (the server refuses too); Withdraw… / Reinstate… stay.
+        if (item.Withdrawn is not null) deny.AddRange(["open", "openTab", "download", "share", "edit", "copy", "copyTo"]);
         return [.. deny.Distinct()];
     }
 

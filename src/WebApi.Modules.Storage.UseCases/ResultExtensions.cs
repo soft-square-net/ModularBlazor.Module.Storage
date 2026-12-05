@@ -15,6 +15,24 @@ public static class ResultExtensions
     };
 }
 
+/// <summary>
+/// A file (version) that was withdrawn: the answer is <c>410 Gone</c>, never cached (<c>Cache-Control: no-store</c>).
+/// Ardalis has no such status, so it is an error result carrying <see cref="Marker"/> among its messages (the endpoints
+/// leave the marker out of the problem's detail).
+/// </summary>
+public static class Gone
+{
+    public const string Marker = "[storage:withdrawn]";
+
+    public static string Message(string name) => $"'{name}' has been withdrawn and is no longer available.";
+
+    public static Result<T> Of<T>(string name) => Result<T>.Error(new ErrorList([Message(name), Marker]));
+
+    public static Result Of(string name) => Result.Error(new ErrorList([Message(name), Marker]));
+
+    public static bool Is(Ardalis.Result.IResult result) => result.Status == ResultStatus.Error && result.Errors.Contains(Marker);
+}
+
 /// <summary>Messages shared by the use cases (English; the client module translates what it shows).</summary>
 public static class StorageMessages
 {

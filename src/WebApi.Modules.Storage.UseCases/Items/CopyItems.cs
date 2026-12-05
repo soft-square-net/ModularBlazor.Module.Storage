@@ -27,6 +27,7 @@ public sealed class CopyItemsHandler(IStorageStore store, ItemAccess access, Sto
             var reached = await access.ReachAsync(id, StorageRights.ListFolder, ct);
             if (!reached.IsSuccess) { failed.Add(new BatchFailure(id, string.Join(" ", reached.Errors))); continue; }
             var source = reached.Value.Item;
+            if (source.CurrentWithdrawal is not null) { failed.Add(new BatchFailure(id, Gone.Message(source.Name))); continue; }
             if (!target.Value.Has(ItemAccess.CreateRight(source.Kind))) { failed.Add(new BatchFailure(id, StorageMessages.Denied)); continue; }
             if (source.IsFolder && target.Value.Item.Path.StartsWith(source.Path, StringComparison.Ordinal))
             {
@@ -64,6 +65,7 @@ public sealed class CopyItemsHandler(IStorageStore store, ItemAccess access, Sto
                 if (item.ParentId is not { } parentId || !map.TryGetValue(parentId, out var parent)) continue;
                 var chain = (IReadOnlyList<Item>)[.. parent.Chain, item];
                 if (!(await caller.RightsAsync(chain, ct)).HasFlag(StorageRights.ListFolder)) continue; // skip what the caller cannot read
+                if (item.CurrentWithdrawal is not null) continue; // a withdrawn file is never copied (the copy would be served)
                 var copy = Clone(item, parent.Copy, item.Name, me, now);
                 created.Add(copy);
                 if (created.Count > options.Value.MaxCopyItems) return null;
