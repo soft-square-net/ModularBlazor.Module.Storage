@@ -114,10 +114,12 @@
 .st-btn--link { border: none; background: transparent; color: var(--mud-palette-primary); padding-inline: 0; }
 .st-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Image editor: a large modal; saving is the bar's (Save: a new version, Save as a copy), not the editor's own button. */
-.st-editor { inline-size: calc(100vw - 32px); block-size: calc(100dvh - 32px); max-block-size: none; display: flex; flex-direction: column;
-  gap: 8px; padding: 12px 16px; overflow: hidden; }
-.st-editor__bar h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The image and office editors are windows (MudTail windows, "open with" handlers): they fill the window's body.
+   Saving is the bar's (Save: a new version, Save as a copy), not the image editor's own button. */
+.st-window { box-sizing: border-box; inline-size: 100%; block-size: 100%; min-block-size: 320px; display: flex; flex-direction: column;
+  gap: 8px; padding: 8px 12px; overflow: hidden; }
+.st-editor__bar { flex-wrap: wrap; }
+.st-editor__bar h2 { margin: 0; min-inline-size: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-editor__host { flex: 1 1 auto; min-block-size: 0; display: flex; }
 .st-editor__host > * { flex: 1 1 auto; min-inline-size: 0; }
 .st-editor [data-ie="save"] { display: none; }
@@ -135,6 +137,6 @@
 .st-focal__crop { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; }
 .st-focal__preview { background-repeat: no-repeat; border: 1px solid var(--mud-palette-lines-default, #ccc); }
 
-/* The office editor (Collabora Online in a frame): the same full-window modal as the image editor. */
+/* The office editor (Collabora Online in a frame), in its window like the image editor. */
 .st-office__frame { flex: 1 1 auto; min-block-size: 0; inline-size: 100%; border: 0; background: #fff; }
 .st-toolbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-block-end: 8px; }

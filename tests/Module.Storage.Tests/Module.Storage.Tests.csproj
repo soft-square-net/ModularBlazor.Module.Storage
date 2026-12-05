@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Unit tests of the Files client module's "open with" logic (Module.Storage/OpenWith): which file handlers the
+       explorer offers for a file, the older Explorer extensions adapted into handlers, the handlers Storage declares, and
+       the platform registry reached by name. No browser, no host. -->
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <!-- The client SDK the host provides to client modules. -->
+  <ItemGroup>
+    <PackageReference Include="soft.square.net.ModularBlazor.Abstractions" Version="$(ModularBlazorPlatformVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Module.Storage\Module.Storage.csproj" />
+    <ProjectReference Include="..\..\src\WebApi.Modules.Storage.Client\WebApi.Modules.Storage.Client.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -32,6 +32,15 @@ public static class StorageDialogs
 /// How other modules add to the Files explorer without Storage knowing them (Module.Media's "Describe…", keywords and
 /// descriptions). Each extension is found in the user's catalog by convention, so a module that is not installed, or
 /// that the user may not use, adds nothing.
+/// <para>
+/// File commands now come from the platform's "open with" registry (IFileHandlers): declare
+/// <c>[assembly: FileHandler(id, title, dialog, Verb = ..., MimeTypes = ..., Multiple = ...)]</c> on one of your dialogs
+/// instead of <see cref="FileAction"/> and <see cref="AfterUpload"/> (see the README, "Open with"). Both still work, adapted
+/// into handlers: a <see cref="FileAction"/> dialog is a Describe handler for any file, taking several; an
+/// <see cref="AfterUpload"/> dialog is offered after an upload when no Describe handler takes the uploaded files. A dialog
+/// that is both a handler and one of these is shown once, as the handler. <see cref="DetailsLookup"/> and
+/// <see cref="Search"/> are not file commands and stay as they are.
+/// </para>
 /// <list type="bullet">
 /// <item><see cref="FileAction"/>: a dialog that provides this capability (<c>Provides = new[] { "storage:file-action" }</c>)
 /// becomes a command of the explorer's menu for files (not folders, not the recycle bin), titled by its
@@ -53,8 +62,12 @@ public static class StorageDialogs
 /// </summary>
 public static class StorageExtensions
 {
+    [Obsolete("Declare a file handler instead: [assembly: FileHandler(id, title, dialog, Verb = \"describe\", MimeTypes = new[] { \"*/*\" }, Multiple = true)] (the platform's \"open with\" registry). Still adapted by the File Browser.")]
     public const string FileAction = "storage:file-action";
+
+    [Obsolete("Declare a Describe file handler that takes several files (Multiple = true): the File Browser offers the best one after an upload. Still adapted by the File Browser.")]
     public const string AfterUpload = "storage:after-upload";
+
     public const string DetailsLookup = "file-details";
     public const string Search = "storage:search";
 }

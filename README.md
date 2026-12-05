@@ -28,7 +28,7 @@ src/WebApi.Modules.Storage.Client/           typed API client (NSwag), shipped a
 src/Module.Storage/                          Blazor client module "Files": the Explorer (MudTail's explorer over the API), i18n ar default
 src/Module.Storage.Shares/                   Blazor client module "Shared links": the anonymous page that opens a share link (/s/{tenant}/{token})
 src/openapi/   the saved OpenAPI document the client is generated from
-tests/         UnitTests (Core, UseCases; NSubstitute) and IntegrationTests (Infrastructure on SQLite, the disk and S3 stores)
+tests/         UnitTests (Core, UseCases; NSubstitute), IntegrationTests (Infrastructure on SQLite, the disk and S3 stores) and Module.Storage.Tests (the Files client's "open with")
 playground/    Aspire AppHost: the platform (from a Platform checkout) with this module, see "Developing"
 ```
 
@@ -238,9 +238,11 @@ Office documents (Word, Excel, PowerPoint, OpenDocument, PDF: whatever the engin
 and quota stay the only rules. A document opens **for editing** when the user has Write data on it (and the engine
 edits its type), otherwise **read-only**.
 
-1. The Explorer asks `GET /office/capabilities` which extensions the editor opens; "Open" on one of them asks
+1. The Explorer asks `GET /office/capabilities` which extensions the editor opens; "Open" on one of them opens the
+   office editor's window (the `Module.Storage/office` dialog, Storage's "open with" handler for documents), which asks
    `POST /items/{id}/office-session { hostOrigin, language }` (Read data, a clean file) for the editor's page and a WOPI
-   access token, and posts the token as a form into a frame (never in a URL).
+   access token, and posts the token as a form into a frame (never in a URL). Several documents can be open at once,
+   each in its own window, and a window stays open when the user goes to another page.
 2. Collabora calls `GET /wopi/{tenant}/files/{id}` (CheckFileInfo) and `GET /wopi/{tenant}/files/{id}/contents`
    (GetFile) with that token, server to server. Every call is checked: the engine's proof-key signature
    (`X-WOPI-Proof`, at most 20 minutes old), the token (Data Protection, its own purpose, 10 hours by default; one
@@ -255,7 +257,7 @@ edits its type), otherwise **read-only**.
    deliberate save, not one per autosave. A save over a file that changed meanwhile (an upload) answers Collabora's
    "document changed" (409, `COOLStatusCode` 1010) and the user chooses. Uploading over a file open for editing is
    refused until it is closed.
-5. The page answers the editor's messages (WOPI PostMessage, `js/module.js`): it says it listens
+5. The window answers the editor's messages (WOPI PostMessage, `js/module.js`): it says it listens
    (`Host_PostmessageReady`), so Collabora hands **Save As** to it (`UI_SaveAs`); the page asks for the name and sends
    `Action_SaveAs`, the editor writes the new file (PutRelativeFile) and continues with it, and the page follows the new
    name (and a rename's). `UI_Close` closes the editor.
@@ -350,6 +352,53 @@ file's id and the snapshot: names change, the id does not.
 Files that are pending or infected cannot be chosen. `publicOnly` offers only files in public folders, and `publicUrl`
 is their anonymous address (null elsewhere), for published pages.
 
+## Open with (file handlers)
+
+The Explorer's file commands come from the platform's **"open with" registry** (`IFileHandlers`, Platform preview.21+;
+guide: the platform docs, *Open with*). A module declares a **file handler** (file types, a verb, one of its dialogs, a
+permission) and the Explorer offers it on the files it takes. Storage's own editors are handlers too, so other modules
+open a Storage file with them the same way (`Dialogs.ShowAsync(dialog, { file: { id, name, mimeType }, verb })`).
+
+| Handler | Verb | Files | Dialog (a window) |
+|---|---|---|---|
+| `Module.Storage:edit-image` "Edit image" | Edit | JPEG, PNG, WebP | `Module.Storage/image-editor` |
+| `Module.Storage:focal-point` "Focal point" | Describe | JPEG, PNG, WebP | `Module.Storage/image-editor` (opens on the focal point) |
+| `Module.Storage:office-view` "Open in the office editor" | View | what the office editor reports | `Module.Storage/office` |
+| `Module.Storage:office-edit` "Edit in the office editor" | Edit | the same | `Module.Storage/office` |
+
+What the Explorer offers on a file:
+
+- **Its type**: the handler's MIME types or extensions take the file. The office editor's handlers also need the
+  extension in `GET /office/capabilities` (none while the editor is off).
+- **Its access list**: every handler needs Read data; an Edit handler, and Storage's own handlers that change the file
+  or its renditions, Write data too. View and Edit are not offered on a file that is not virus-checked (its bytes are not
+  handed out); Describe is (it writes what is known about a file, right after an upload too). The handler's dialog reads
+  the file through the API, which checks again.
+- **The user's permissions**: the registry leaves out handlers whose permissions the user holds none of.
+
+How the Explorer shows them, keeping its menu as it was:
+
+- **Open** (Enter, double-click) on one file opens its best View handler (a document: the office editor), else the file
+  in a new tab as before. **Edit** (images) opens its best Edit handler (the image editor).
+- Every other handler is a command of the file's context menu, grouped View, Edit, Describe. A handler whose dialog
+  Open or Edit already opens is not listed again (the focal point is in the image editor's bar). A handler that takes
+  several files (`Multiple`) is offered on a selection of several.
+- A handler's dialog opens as a window that stays open on navigation; the folder refreshes when it closes having saved
+  something (`{ changed: true }`).
+- After an upload, the banner offers the best Describe handler that takes all the uploaded files.
+
+Accessibility: the editors are MudTail windows (move, resize, minimise to the taskbar, maximise, keyboard, RTL) titled
+with the file's name; their bars are `role="toolbar"` with a label, and "Not saved" / "Read-only" are `role="status"`.
+Closing the image editor with unsaved edits asks in an in-window `role="alertdialog"` (Cancel takes the focus). The focal
+point moves with the arrow keys (Shift: 10 %), is described by its instructions (`aria-describedby`), and each crop
+preview is named (`role="img"`). Names people type (file names, Save as) are `dir="auto"`.
+
+The Explorer's menu is made once, so it reads `IFileHandlers.All()` (every handler the user may use); a host without
+it, or without the registry, gets Storage's own handlers only. While this module builds on platform packages older than
+preview.21 it declares its handlers with a copy of the platform's attribute (`OpenWith/FileHandlerAttribute.cs`: the
+server reads it by name) and reaches the registry by name (`OpenWith/HostFileHandlers.cs`); both go when the package
+pin moves (see the files' notes).
+
 ## Explorer extensions for other modules
 
 Other modules add to the Files explorer by convention, without Storage referencing them (`StorageExtensions` in
@@ -357,12 +406,19 @@ Other modules add to the Files explorer by convention, without Storage referenci
 
 | Extension | How a module provides it | What the explorer does |
 |---|---|---|
-| File command | a dialog with `Provides = ["storage:file-action"]` | a menu command for files the user can read (not folders, not the bin), titled by the dialog's `Title`; opened with `{ ids, folderId }`; a result refreshes the folder |
-| After upload | a dialog with `Provides = ["storage:after-upload"]` | after an upload, a banner offers it for the uploaded files ("Describe…"); never opened by itself |
+| File command (**obsolete**: declare a file handler) | a dialog with `Provides = ["storage:file-action"]` | adapted into a Describe handler for any file, taking several: a menu command titled by the dialog's `Title`, opened with `{ ids, folderId }` as before; a result refreshes the folder. A dialog that is also a file handler is shown once, as the handler |
+| After upload (**obsolete**: declare a Describe handler with `Multiple = true`) | a dialog with `Provides = ["storage:after-upload"]` | offered in the banner after an upload when no Describe handler takes the uploaded files; opened with `{ ids, folderId }` |
 | Details rows | a lookup named `file-details` (key = file id) | the listed files' ids are resolved in one request per lookup; `extra.rows` = `[{ label, value }]` in the request's language become rows of the details pane |
 | Search | a dialog with `Provides = ["storage:search"]` | a button above the explorer, titled by the dialog's `Title`; opened with `{ folderId }` (the open folder); closing it with `{ fileId, folderId }` opens that folder and selects the file |
 
 A module that is not installed, fails or that the user may not use adds nothing.
+
+**Moving a file command to a file handler**: add
+`[assembly: FileHandler("describe", "Describe…", "Module.X/describe", Verb = "describe", MimeTypes = new[] { "*/*" }, Multiple = true, Permissions = new[] { "x.access" })]`,
+and let the dialog read the platform's `FileHandlerParameters` (`{ file, verb, files }`: `files` holds every file when
+several were chosen) besides `{ ids, folderId }`. Keep the `Provides` while older Storage versions are deployed (they
+read only that); this Explorer shows the dialog once. Details rows and search stay as they are. Arabic:
+`docs/open-with.ar.md`.
 
 ## Building
 
@@ -442,7 +498,7 @@ version that was read, so a concurrent change is refused rather than overwritten
 person may do with the item through all their entries, groups and grants.
 
 **Edit** (an image's context menu: JPEG, PNG or WebP, clean, for those who may write the file) opens MudTail's image
-editor (crop, rotate, straighten, adjustments, filters, drawing and text). *Save* stores the result as a new version
+editor in a window (the `Module.Storage/image-editor` dialog, see "Open with"; crop, rotate, straighten, adjustments, filters, drawing and text). *Save* stores the result as a new version
 of the same file (the old one stays in Previous versions; links and pickers keep working), *Save as a copy* as a new
 file next to it. Both are ordinary uploads, so quotas and the virus scan apply; the thumbnail is remade.
 *Focal point* (in the editor's bar) shows the image: a click (or the arrow keys) sets the point every crop keeps in

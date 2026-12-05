@@ -12,5 +12,6 @@
     <Project Path="tests/WebApi.Modules.Storage.UnitTests/WebApi.Modules.Storage.UnitTests.csproj" />
     <Project Path="tests/WebApi.Modules.Storage.IntegrationTests/WebApi.Modules.Storage.IntegrationTests.csproj" />
     <Project Path="tests/WebApi.Modules.Storage.WebTests/WebApi.Modules.Storage.WebTests.csproj" />
+    <Project Path="tests/Module.Storage.Tests/Module.Storage.Tests.csproj" />
   </Folder>
 </Solution>

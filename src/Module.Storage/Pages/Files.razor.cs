@@ -3,7 +3,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
 using Microsoft.Extensions.Localization;
 using Microsoft.JSInterop;
-using soft.square.net.ModularBlazor.Abstractions;
+using soft.square.net.Module.Storage.Dialogs;
+using soft.square.net.Module.Storage.OpenWith;
 using soft.square.net.ModularBlazor.Abstractions.MudTail;
 using soft.square.net.WebApi.Modules.Storage.Client;
 
@@ -48,20 +49,10 @@ public partial class Files : ComponentBase, IAsyncDisposable
     private bool _disposed;
 
     /// <summary>Storage routes (/api/storage/...) reach the pool that runs the module through the gateway.</summary>
-    private StorageClient Api => new(HttpClients.CreateClient(HttpClientNames.WebApi));
+    private StorageClient Api => StorageUi.Api(HttpClients);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_editorPending)
-        {
-            _editorPending = false;
-            await CreateEditorAsync();
-        }
-        if (_officePending)
-        {
-            _officePending = false;
-            await PostOfficeFormAsync();
-        }
         if (!firstRender) return;
         try
         {
@@ -90,7 +81,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
                     new { id = "restore", label = L["Restore"].Value, icon = "undo" },
                     new { id = "versions", label = L["Previous versions"].Value, icon = "clock", single = true },
                     new { id = "emptyBin", label = L["Empty recycle bin"].Value, icon = "delete" },
-                }.Concat(ExtensionMenuItems()).ToArray(),
+                }.Concat(OpenWithMenuItems()).ToArray(),
             };
             _explorer = await runtime.InvokeAsync<IJSObjectReference>("create", "explorer", _host, options, _self);
             _created.TrySetResult(_explorer);
@@ -123,9 +114,6 @@ public partial class Files : ComponentBase, IAsyncDisposable
                 break;
             case "pinned":
                 _ = SavePinnedAsync(payload.GetRawText());
-                break;
-            case "change" or "error":
-                EditorEvent(name, payload.Clone()); // the image editor's
                 break;
         }
         return Task.CompletedTask;
@@ -187,6 +175,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         if (Text(request, "folderId") == SharedId) return await SharedWithMeAsync(Text(request, "search")?.Trim());
         var id = Id(request, "folderId") ?? throw new InvalidOperationException(L["This place has no files."]);
         _listedFolder = id;
+        _listed.Clear();
         var view = await Api.ListFolderAsync(id);
         var search = Text(request, "search")?.Trim();
         var items = string.IsNullOrEmpty(search)
@@ -197,7 +186,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         {
             folder = ToFolder(view.Folder),
             path = view.Path.Select(c => new { id = c.Id.ToString(), name = CrumbName(c) }),
-            items = items.Select(i => ToItem(i, view.Folder.Rights, extra.GetValueOrDefault(i.Id))),
+            items = items.Select(i => ToItem(i, view.Folder.Rights, extra.GetValueOrDefault(i.Id))).ToList(),
         };
     }
 
@@ -208,7 +197,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         var name = L["Recycle bin"].Value;
         return new
         {
-            folder = new { id = BinId, name, kind = "folder", @virtual = true, deny = new[] { "newFolder", "upload", "paste", "moveTo", "copyTo" }.Concat(ExtensionIds).ToArray() },
+            folder = new { id = BinId, name, kind = "folder", @virtual = true, deny = new[] { "newFolder", "upload", "paste", "moveTo", "copyTo" }.Concat(OpenWithIds).ToArray() },
             path = new[] { new { id = BinId, name } },
             items = bin.Where(d => string.IsNullOrEmpty(search) || d.Item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase))
                 .Select(d => new
@@ -221,7 +210,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
                     size = d.Item.Kind == ItemKind.File ? d.Item.Size : (long?)null,
                     contentType = d.Item.ContentType,
                     origin = string.Join(" › ", d.OriginalPath.Select(CrumbName)),
-                    deny = NotInBin.Concat(ExtensionIds).ToArray(),
+                    deny = NotInBin.Concat(OpenWithIds).ToArray(),
                 }),
         };
     }
@@ -230,13 +219,14 @@ public partial class Files : ComponentBase, IAsyncDisposable
     private async Task<object> SharedWithMeAsync(string? search)
     {
         var shared = await Api.GetSharedWithMeAsync();
+        _listed.Clear();
         var name = L["Shared with me"].Value;
         return new
         {
             folder = new { id = SharedId, name, kind = "folder", @virtual = true, deny = new[] { "newFolder", "upload", "paste", "moveTo", "copyTo", "restore", "emptyBin" } },
             path = new[] { new { id = SharedId, name } },
             items = shared.Where(s => string.IsNullOrEmpty(search) || s.Item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase))
-                .Select(s => ToItem(s.Item, 0, null)),
+                .Select(s => ToItem(s.Item, 0, null)).ToList(),
         };
     }
 
@@ -373,9 +363,9 @@ public partial class Files : ComponentBase, IAsyncDisposable
                 if (folder is null || !request.TryGetProperty("files", out var files)) return false;
                 return await UploadAsync(folder.Id, files);
             case "open":
-                // One document the office editor opens: there. Anything else opens in a new tab, as before.
-                if (items is [var document] && await OpensInOfficeAsync(document)) await OpenOfficeAsync(document);
-                else await OpenFilesAsync(items, inline: true);
+                // One file with a View handler (a document: the office editor): there. Anything else in a new tab, as before.
+                if (items is [{ IsFolder: false } single] && await OpenWithDefaultAsync(single)) return null;
+                await OpenFilesAsync(items, inline: true);
                 return null;
             case "download":
                 await OpenFilesAsync(items, inline: false);
@@ -391,10 +381,12 @@ public partial class Files : ComponentBase, IAsyncDisposable
                 else if (items.Count == 0 && folder is not null) await ShowSecurityAsync(folder);
                 return null;
             case "edit":
-                if (items is [{ IsFolder: false } image]) await OpenEditorAsync(image);
+                // The best Edit handler (an image: Storage's image editor, unless a module offers a better one).
+                if (items is [{ IsFolder: false } image] && !await OpenWithDefaultAsync(image, OpenWithVerbs.Edit))
+                    await MudTail.ToastAsync(L["Only JPEG, PNG and WebP images can be edited."], "info");
                 return null;
-            case var ext when ext.StartsWith(ExtensionPrefix, StringComparison.Ordinal):
-                return await ExtensionCommandAsync(ext, items, folder);
+            case var handler when handler.StartsWith(OpenWithCatalog.MenuPrefix, StringComparison.Ordinal):
+                return await OpenWithCommandAsync(handler, items, folder);
             default:
                 await MudTail.ToastAsync(L["This command is not available yet."], "info");
                 return null;
@@ -480,13 +472,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
             await Js.InvokeVoidAsync("open", await LinkAsync(file.Id, inline), "_blank", "noopener");
     }
 
-    private async Task<string> LinkAsync(Guid id, bool inline)
-    {
-        var link = await Api.GetDownloadLinkAsync(id, inline: inline);
-        if (link.Url.IsAbsoluteUri) return link.Url.ToString();
-        var gateway = HttpClients.CreateClient(HttpClientNames.WebApi).BaseAddress;
-        return gateway is null ? link.Url.ToString() : new Uri(gateway, link.Url).ToString();
-    }
+    private Task<string> LinkAsync(Guid id, bool inline) => StorageUi.LinkAsync(HttpClients, id, inline);
 
     // ───────── dialogs: confirm, previous versions ─────────
 
@@ -560,9 +546,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
     {
         try
         {
-            var link = await Api.GetDownloadLinkAsync(_versionsOf!.Id, number, inline: true);
-            var url = link.Url.IsAbsoluteUri || HttpClients.CreateClient(HttpClientNames.WebApi).BaseAddress is not { } gateway
-                ? link.Url.ToString() : new Uri(gateway, link.Url).ToString();
+            var url = await StorageUi.LinkAsync(HttpClients, _versionsOf!.Id, inline: true, version: number);
             await Js.InvokeVoidAsync("open", url, "_blank", "noopener");
         }
         catch (Exception ex) when (ex is StorageApiException or HttpRequestException)
@@ -627,6 +611,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         var total = Math.Max(1, list.Sum(f => f.Size));
         long sent = 0;
         var done = new List<string>();
+        var uploaded = new List<StorageFile>();
         var folders = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
         try
         {
@@ -654,7 +639,13 @@ public partial class Files : ComponentBase, IAsyncDisposable
                     }
                     var item = await Api.CompleteUploadAsync(upload.Id);
                     uploadId = null;
-                    if (parent == folderId) done.Add(item.Id.ToString());
+                    if (parent == folderId)
+                    {
+                        done.Add(item.Id.ToString());
+                        // Just written by the user (the API checks again when a handler opens it); the scan may still run.
+                        uploaded.Add(new StorageFile(item.Id, item.Name, item.ContentType, false, StorageAccess.Read | StorageAccess.Write,
+                            item.Scan == ScanStatus.Clean, item.Size, item.CurrentVersion, folderId));
+                    }
                     await ProgressAsync(L["Uploading {0} ({1} of {2})", file.Name, n + 1, list.Count], sent * 100 / total);
                 }
                 catch (Exception ex) when (ex is not AccessTokenNotAvailableException)
@@ -673,7 +664,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         }
 
         if (folders.Count > 0) await CallAsync("refreshTree", folderId.ToString());
-        OfferAfterUpload(folderId, done);
+        OfferAfterUpload(folderId, uploaded);
         return new { refresh = true, select = done.ToArray() };
     }
 
@@ -711,21 +702,28 @@ public partial class Files : ComponentBase, IAsyncDisposable
         deny = FolderDeny(folder.Rights),
     };
 
-    private object ToItem(ItemDto item, int folderRights, List<DetailRow>? extra) => new
+    private object ToItem(ItemDto item, int folderRights, List<DetailRow>? extra)
     {
-        id = item.Id.ToString(),
-        name = NameOf(item),
-        kind = item.Kind == ItemKind.Folder ? "folder" : "file",
-        modified = item.ModifiedAt,
-        created = item.CreatedAt,
-        size = item.Kind == ItemKind.File ? item.Size : (long?)null,
-        contentType = item.ContentType,
-        hasChildren = item.HasSubfolders,
-        version = item.Version,
-        thumbnail = item.ThumbnailUrl?.ToString(),
-        properties = Properties(item, extra),
-        deny = ItemDeny(item, folderRights).Concat(item.Kind == ItemKind.File && Has(item.Rights, Rights.ListFolder) ? [] : ExtensionIds).ToArray(),
-    };
+        var file = Remember(item);
+        return new
+        {
+            id = item.Id.ToString(),
+            name = NameOf(item),
+            kind = item.Kind == ItemKind.Folder ? "folder" : "file",
+            modified = item.ModifiedAt,
+            created = item.CreatedAt,
+            size = item.Kind == ItemKind.File ? item.Size : (long?)null,
+            contentType = item.ContentType,
+            hasChildren = item.HasSubfolders,
+            version = item.Version,
+            thumbnail = item.ThumbnailUrl?.ToString(),
+            properties = Properties(item, extra),
+            deny = ItemDeny(item, folderRights)
+                .Concat(file.IsFolder ? OpenWithIds : _openWith.Deny(file))
+                .Concat(file.IsFolder || _openWith.Default(file, OpenWithVerbs.Edit) is null ? ["edit"] : [])
+                .Distinct().ToArray(),
+        };
+    }
 
     /// <summary>The details pane's rows: the virus check when it is not clean, then other modules' rows.</summary>
     private object[]? Properties(ItemDto item, List<DetailRow>? extra)
@@ -760,10 +758,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         var deny = new List<string>();
         if (!Has(item.Rights, Rights.Share)) deny.Add("share");
         if (!Has(item.Rights, Rights.ReadPermissions)) deny.Add("security");
-        // Editing saves a new version: an image the browser can write back, clean, and the right to write the file.
-        var editable = item.Kind == ItemKind.File && item.Scan == ScanStatus.Clean && item.ContentType is { } type && EditableTypes.ContainsKey(type)
-            && Has(item.Rights, Rights.ListFolder) && Has(item.Rights, Rights.CreateFiles);
-        if (!editable) deny.Add("edit");
+        // "edit" (the explorer's own, for images) follows the best Edit handler: see ToItem.
         deny.AddRange(BinOnly);
         if (item.Kind == ItemKind.Folder) deny.Add("versions");
         var removable = item.Role == FolderRole.Normal && (Has(item.Rights, Rights.Delete) || Has(folderRights, Rights.DeleteChildren));
@@ -850,54 +845,12 @@ public partial class Files : ComponentBase, IAsyncDisposable
         catch (ObjectDisposedException) { }
     }
 
-    private string Describe(Exception ex) => ex switch
-    {
-        StorageApiException { StatusCode: 400 } api when Mentions(api, "tenant") =>
-            L["400: no tenant. Files belong to a tenant: sign in to one (your organisation) to use them."],
-        StorageApiException { StatusCode: 401 } => L["401: the gateway did not accept the access token. Sign in again."],
-        StorageApiException { StatusCode: 403 } api => $"403: {ProblemDetail(api) ?? L["you do not have access to this."]}",
-        StorageApiException { StatusCode: 404 } api => $"404: {ProblemDetail(api) ?? L["not found, or not visible to you."]}",
-        StorageApiException { StatusCode: 409 } api => $"409: {ProblemDetail(api) ?? L["someone changed it meanwhile. Refresh and try again."]}",
-        StorageApiException api => $"{api.StatusCode}: {ProblemDetail(api) ?? FirstLine(api.Response) ?? FirstLine(api.Message)}",
-        HttpRequestException http => L["The gateway is not reachable ({0}).", http.Message],
-        _ => ex.Message,
-    };
-
-    /// <summary>The "detail" (else "title") of a problem-details response body, if it is one.</summary>
-    private static string? ProblemDetail(StorageApiException api)
-    {
-        if (string.IsNullOrWhiteSpace(api.Response) || !api.Response.TrimStart().StartsWith('{')) return null;
-        try
-        {
-            using var json = JsonDocument.Parse(api.Response);
-            foreach (var name in new[] { "detail", "title" })
-                if (json.RootElement.TryGetProperty(name, out var value) && value.GetString() is { Length: > 0 } text)
-                    return text;
-        }
-        catch (JsonException) { }
-        return null;
-    }
-
-    private static bool Mentions(StorageApiException api, string word) =>
-        (api.Response ?? "").Contains(word, StringComparison.OrdinalIgnoreCase);
-
-    private static string? FirstLine(string? text)
-        => string.IsNullOrWhiteSpace(text) ? null : text.Split('\n', 2)[0].Trim();
+    private string Describe(Exception ex) => StorageUi.Describe(ex, L);
 
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
         _disposed = true;
-        await StopListeningToOfficeAsync();
-        if (_editor is not null)
-        {
-            try
-            {
-                await _editor.InvokeVoidAsync("dispose");
-                await _editor.DisposeAsync();
-            }
-            catch (JSDisconnectedException) { }
-        }
         if (_explorer is not null)
         {
             try

@@ -230,5 +230,10 @@
   "Reason": "السبب",
   "Since": "منذ",
   "legal hold": "احتجاز قانوني",
+  "Edit image": "تحرير الصورة",
+  "Open in the office editor": "فتح في محرر المستندات",
+  "Edit in the office editor": "تحرير في محرر المستندات",
+  "Office editor": "محرر المستندات",
+  "No file was given to edit.": "لم يُعطَ ملف للتحرير.",
   "all": "الكل"
 }
