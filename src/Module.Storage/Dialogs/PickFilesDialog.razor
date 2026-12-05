@@ -77,6 +77,7 @@
   /// <summary>Why a file cannot be chosen, or null.</summary>
   private string? Refuse(ItemDto file, FolderView? folder)
   {
+    if (file.Withdrawn is not null) return L["Withdrawn: it can no longer be used."];
     if (file.Scan == ScanStatus.Infected) return L["Infected: quarantined"];
     if (file.Scan != ScanStatus.Clean) return L["Waiting for the virus check"];
     if (!Accepted(file)) return L["Not a file this asks for."];

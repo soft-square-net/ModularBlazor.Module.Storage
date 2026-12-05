@@ -1,0 +1,93 @@
+@attribute [ClientDialog(StorageFileHandlers.WithdrawDialog, Title = "Withdraw or reinstate", Window = true, WindowWidth = "560px")]
+
+@*
+  Dialog "Module.Storage/withdraw": the takedown of a file (StorageFileHandlers.Withdraw / Reinstate, storage.withdraw).
+  Withdraw the whole file or one version for a legal, rights or editorial reason; reinstate an active withdrawal; read the
+  file's history. The API decides who may do what (a legal reinstatement also needs storage.legal-holds).
+    parameters  { file: { id, name, ... }, verb }   (the platform's FileHandlerParameters)
+    result      { changed: true }  after a withdrawal or a reinstatement; cancelled otherwise
+*@
+
+<div class="mud-dialog-content st-window st-withdraw">
+  <h2 class="mud-typography mud-typography-subtitle1" dir="auto">@L["Withdraw or reinstate: {0}", _name]</h2>
+  @if (_error is not null)
+  {
+    <p class="st-error" role="alert">@_error</p>
+  }
+  @if (_loading)
+  {
+    <p class="st-muted" role="status">@L["Loading…"]</p>
+  }
+  else
+  {
+    @if (_active.Count > 0)
+    {
+      <section aria-labelledby="st-withdrawn-title">
+        <h3 id="st-withdrawn-title" class="st-small">@L["Withdrawn now"]</h3>
+        <ul class="st-list">
+          @foreach (var w in _active)
+          {
+            <li class="st-row st-withdraw__entry">
+              <span class="st-grow">
+                <strong>@Scope(w)</strong> · @ReasonText(w.Reason) · @w.At.ToLocalTime().ToString("g")
+                @if (!string.IsNullOrEmpty(w.Note)) { <br /><span class="st-muted" dir="auto">@w.Note</span> }
+              </span>
+              <button type="button" class="st-btn" disabled="@_busy" @onclick="() => ReinstateAsync(w)"
+                      aria-label="@L["Reinstate {0}", Scope(w)]">@L["Reinstate"]</button>
+            </li>
+          }
+        </ul>
+        <p class="st-muted st-small">@L["Reinstating does not put the file back in published posts: their owners decide."]</p>
+      </section>
+    }
+
+    @if (!_wholeFileWithdrawn)
+    {
+      <form class="st-withdraw__form" @onsubmit="WithdrawAsync" aria-labelledby="st-withdraw-title">
+        <h3 id="st-withdraw-title" class="st-small">@L["Withdraw"]</h3>
+        <label class="st-field">@L["What"]
+          <select class="st-input" @bind="_scope">
+            <option value="">@L["The whole file (every version)"]</option>
+            @foreach (var v in _versions.Where(v => v.Withdrawn is null))
+            {
+              <option value="@v.Number">@L["Version {0} only", v.Number]</option>
+            }
+          </select>
+        </label>
+        <fieldset class="st-field">
+          <legend>@L["Reason"]</legend>
+          @foreach (var reason in Reasons)
+          {
+            <label class="st-row"><input type="radio" name="st-withdraw-reason" value="@reason" checked="@(_reason == reason)"
+                                         @onchange="() => _reason = reason" /> @ReasonText(reason)</label>
+          }
+        </fieldset>
+        <label class="st-field">@L["Note"]
+          <textarea class="st-input" rows="3" maxlength="1000" dir="auto" @bind="_note" @bind:event="oninput"
+                    aria-describedby="st-withdraw-note-help"></textarea>
+        </label>
+        <span id="st-withdraw-note-help" class="st-muted st-small">@L["A legal withdrawal's note is shown only to those who may release legal holds."]</span>
+        <p class="st-muted st-small">@L["Every address of the withdrawn file stops working at once (410 Gone). Copies already in browsers or apps cannot be recalled. Published posts get a placeholder."]</p>
+        <div class="st-row">
+          <button type="submit" class="st-btn st-btn--danger" disabled="@_busy">@L["Withdraw"]</button>
+        </div>
+      </form>
+    }
+
+    @if (_history.Count > 0)
+    {
+      <details class="st-withdraw__history">
+        <summary>@L["History ({0})", _history.Count]</summary>
+        <ul class="st-list">
+          @foreach (var w in _history)
+          {
+            <li class="st-small">@Scope(w) · @ReasonText(w.Reason) · @w.At.ToLocalTime().ToString("g") – @(w.ReinstatedAt is { } r ? L["reinstated {0}", r.ToLocalTime().ToString("g")] : L["active"])</li>
+          }
+        </ul>
+      </details>
+    }
+  }
+  <div class="st-row st-dialog__actions">
+    <button type="button" class="st-btn st-btn--primary" @onclick="Close">@L["Close"]</button>
+  </div>
+</div>

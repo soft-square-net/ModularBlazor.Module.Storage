@@ -148,14 +148,20 @@ Under `/api/storage`, tenant-bound (header `X-Tenant`, the host name or the toke
 | `PUT /holds/sync` (`storage.lifecycle`) | `{ owner, reference, holds: [{ itemId, fileVersion? }], reason? }`: makes the owner's holds for the reference exactly these, in one save; answers `{ placed, released, problems }` (legal holds are never released; a missing file or version is a problem, the rest goes through) |
 | `GET /tiers`, `GET /items/{id}/tiers` | The tiers the tenant can use; where a file's versions are kept and moves under way |
 | `POST /items/tier` (`storage.lifecycle`) | `{ itemIds, tier, currentVersionOnly }`: move files' bytes to a tier, in the background |
+| `POST /items/{id}/withdraw` (`storage.withdraw`) | `{ version?, reason: legal\|rights\|editorial, note? }`: withdraw (take down) the file, or one version. See "Withdrawn files" |
+| `POST /items/{id}/reinstate` (`storage.withdraw`) | `{ version? }`: end the active withdrawal of the file or of that version (a legal one also needs `storage.legal-holds`) |
+| `GET /items/{id}/withdrawals` | A file's withdrawals, newest first, ended ones too: `{ id, version?, reason, note, by, at, reinstatedAt?, reinstatedBy? }` (Read attributes, `storage.withdraw` or `storage.lifecycle`; a legal note only for `storage.legal-holds`) |
 | `GET /events?after=&take=` (`storage.events` or `storage.admin`) | The change feed: events after an id, oldest first (`take` up to 500, default 100), `last` (the id to ask after next) and `more`. The newest `Storage:EventDelay` is held back, so a slower transaction's event is never skipped |
 
 Downloads, links, share links and public addresses of a file that is not clean answer 409 (404 for public addresses).
+Every address of a **withdrawn** version answers **410 Gone** with `Cache-Control: no-store` (see "Withdrawn files").
 
 The change feed's events are `{ id, type, itemId, kind, name, parentId, fileVersion, by, at, detail }`, with `type` one
 of `item.created`, `file.versioned`, `item.renamed` (detail: the old name), `item.moved` (detail: the old folder's id),
 `item.deleted`, `item.restored`, `item.purged` (detail: how many items went), `file.scanned` (detail: `clean` or
-`infected: {threat}`). For Elsa, give its client the platform permission `storage.events` in the tenant and poll with a
+`infected: {threat}`), `hold.placed`, `hold.released`, `file.versions-pruned`, `file.tiered`, `file.withdrawn` and
+`file.reinstated` (detail: the reason class `legal`, `rights` or `editorial`, never the note; `fileVersion` is the
+withdrawn version, null for the whole file). For Elsa, give its client the platform permission `storage.events` in the tenant and poll with a
 client-credentials token and `X-Tenant`, keeping `last`.
 
 Anonymous (no token; the tenant is in the URL):
@@ -266,6 +272,34 @@ version**:
 - **Setting up**: Content's service client (`Content:Render:ServiceClientId`) needs the platform permission
   `storage.lifecycle` in each tenant to place and release the holds. Without it posts still publish, unpinned (their
   public addresses show the file's current version). Arabic: `docs/pinned-versions.ar.md`.
+
+## Withdrawn files (takedown)
+
+A file, or one of its versions, can be **withdrawn**: a court order, a licence that ended, a wrong crop. Storage then
+never hands those bytes out again, while keeping them.
+
+- **Who**: the platform permission `storage.withdraw` (or `storage.admin`); no access list is read. Reinstating a
+  **legal** withdrawal also needs `storage.legal-holds`, and only holders of it read a legal withdrawal's note.
+- **Reasons**: `legal` (the bytes are kept under a **legal hold**, owner `storage`, reference `withdrawal:{id}`, as
+  evidence; released on reinstatement), `rights` and `editorial`.
+- **Scope**: the whole file (`version` null) or one version. A whole-file withdrawal covers every version the file had and,
+  for `legal` and `rights`, every later one too; after an **editorial** whole-file withdrawal a new version starts clean.
+- **Every route refuses it**: downloads, short-lived links, share links, public and version-addressed public addresses,
+  renditions, image info and thumbnails answer **410 Gone** with `Cache-Control: no-store` (a pinned `/v{n}` URL of a
+  withdrawn version is gone, never redirected to another version). The office editor (Collabora) and the pickers refuse it;
+  it cannot be copied, shared, or made current again from "Previous versions".
+- **Copies Storage made are deleted**: the withdrawn versions' renditions and thumbnails (best effort; the rendition
+  sweeper finishes). The file's bytes stay.
+- **Events**: `storage.file-withdrawn.v1` `{ tenantId, itemId, version?, reason, at }` and
+  `storage.file-reinstated.v1` `{ tenantId, itemId, version?, at }`, plus the feed rows. Content reacts by replacing the
+  asset in live posts with a placeholder; reinstating does **not** put it back (the post's owner decides).
+- **The Explorer**: holders of `storage.withdraw` get **Withdraw…** on files that are served and **Reinstate…** on
+  withdrawn ones (both open one dialog with the history). A withdrawn file shows an eye-off icon, "Withdrawn (reason)" in
+  the Type column and tooltip, and a "Withdrawn" row in the details pane; Open, Download, Share, Edit and Copy are hidden.
+- **Limits**: a short-lived download link handed out before the withdrawal works until it expires
+  (`Storage:DownloadLinkLifetime`, 10 minutes by default; presigned S3 links cannot be revoked). A copy of the file made
+  before the withdrawal is another file and is not withdrawn. Browsers and apps that already hold the bytes cannot be
+  recalled. Arabic: `docs/withdrawn-files.ar.md`.
 
 ## Office editor
 

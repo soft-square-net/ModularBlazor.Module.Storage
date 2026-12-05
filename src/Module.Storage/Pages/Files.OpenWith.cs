@@ -90,7 +90,8 @@ public partial class Files
     private StorageFile Remember(ItemDto item)
     {
         var file = new StorageFile(item.Id, item.Name, item.ContentType, item.Kind == ItemKind.Folder, item.Rights,
-            item.Scan == ScanStatus.Clean, item.Kind == ItemKind.File ? item.Size : null, item.Version, item.ParentId);
+            item.Scan == ScanStatus.Clean && item.Withdrawn is null, item.Kind == ItemKind.File ? item.Size : null, item.Version, item.ParentId,
+            item.Withdrawn?.Reason);
         if (!file.IsFolder) _listed[item.Id] = file;
         return file;
     }

@@ -1793,6 +1793,131 @@
         }
       }
     },
+    "/api/storage/items/{id}/withdraw": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Withdraw (take down) a file, or one version, so it is never served again (storage.withdraw): every route answers 410 Gone, renditions and thumbnails are deleted; a legal withdrawal keeps the bytes under a legal hold.",
+        "operationId": "Storage_Withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithdrawalDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/items/{id}/reinstate": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "End the withdrawal of a file, or of one version (storage.withdraw; a legal one also needs storage.legal-holds). Posts are not changed.",
+        "operationId": "Storage_Reinstate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReinstateRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithdrawalDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/items/{id}/withdrawals": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "A file's withdrawals, newest first, the ended ones too; a legal withdrawal's note only for holders of storage.legal-holds.",
+        "operationId": "Storage_GetWithdrawals",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WithdrawalDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/events": {
       "get": {
         "tags": [
@@ -2885,6 +3010,16 @@
               "null",
               "string"
             ]
+          },
+          "withdrawn": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WithdrawnState"
+              }
+            ]
           }
         }
       },
@@ -3120,6 +3255,21 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "ReinstateRequest": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -3912,6 +4062,12 @@
           },
           "createdBy": {
             "type": "string"
+          },
+          "withdrawn": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -3932,6 +4088,114 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "WithdrawalDto": {
+        "required": [
+          "id",
+          "version",
+          "reason",
+          "note",
+          "by",
+          "at",
+          "reinstatedAt",
+          "reinstatedBy"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reinstatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "reinstatedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WithdrawnState": {
+        "required": [
+          "reason",
+          "at",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "WithdrawRequest": {
+        "required": [
+          "version",
+          "reason",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       }

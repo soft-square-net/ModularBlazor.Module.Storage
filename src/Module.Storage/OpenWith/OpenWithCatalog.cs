@@ -74,6 +74,9 @@ public sealed class OpenWithCatalog
         if (!StorageAccess.Allows(handler, file)) return false;
         if (StorageFileHandlers.Office.Contains(handler.Id)
             && (OpenWithHandler.Extension(file.Name) is not { } ext || !OfficeExtensions.Contains(ext))) return false;
+        // Withdraw on a served file, Reinstate on a withdrawn one (the dialog has the history and both actions).
+        if (string.Equals(handler.Id, StorageFileHandlers.Id(StorageFileHandlers.Withdraw), StringComparison.OrdinalIgnoreCase)) return file.Withdrawn is null;
+        if (string.Equals(handler.Id, StorageFileHandlers.Id(StorageFileHandlers.Reinstate), StringComparison.OrdinalIgnoreCase)) return file.Withdrawn is not null;
         return true;
     }
 
@@ -118,8 +121,10 @@ public sealed class OpenWithCatalog
 
 /// <summary>A file of the explorer, as far as "open with" needs it.</summary>
 /// <param name="Rights">StorageRights of the server for this item (a number).</param>
+/// <param name="Clean">Its bytes may be handed out: virus-checked and not withdrawn.</param>
+/// <param name="Withdrawn">The withdrawal's reason class (legal, rights, editorial) when its current version is withdrawn.</param>
 public sealed record StorageFile(Guid Id, string Name, string? ContentType, bool IsFolder, int Rights, bool Clean,
-    long? Size = null, int? Version = null, Guid? FolderId = null)
+    long? Size = null, int? Version = null, Guid? FolderId = null, string? Withdrawn = null)
 {
     public bool IsImage => ContentType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true;
 
