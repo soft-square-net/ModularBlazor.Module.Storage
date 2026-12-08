@@ -278,6 +278,74 @@ public class ImageHandlers
         _f.Store.Received().SaveAsync(Arg.Any<CancellationToken>());
     }
 
+    /// <summary>A caller whose access list gives nothing on the file (a writer reaching a lead image someone else uploaded).</summary>
+    private static void NoAccess(Item file) => Set(file, false);
+
+    private Result<soft.square.net.WebApi.Modules.Storage.UseCases.Items.DownloadLink> Link(Item file, int? version = null) =>
+        new soft.square.net.WebApi.Modules.Storage.UseCases.Items.GetDownloadLinkHandler(_f.Access, _f.Store, _f.Stores, _f.Tickets, _f.Tenant, _f.Caller,
+                Options.Create(new StorageOptions()))
+            .Handle(new soft.square.net.WebApi.Modules.Storage.UseCases.Items.GetDownloadLinkQuery(file.Id, version, true), Ct).AsTask().Result;
+
+    private Result<ImageInfo> Info(Item file, int? version = null) =>
+        new GetImageInfoHandler(_f.Access, _images, _f.Store, _f.Tenant).Handle(new GetImageInfoQuery(file.Id, version), Ct).AsTask().Result;
+
+    [Fact]
+    public void AnyoneSignedInReadsAnImageInAPublicFolder()
+    {
+        var file = Image(_public);
+        NoAccess(file);
+
+        var info = Info(file);
+
+        info.IsSuccess.ShouldBeTrue();
+        info.Value.Path.ShouldBe($"/api/storage/public/acme/{file.Id}");
+        Link(file).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void APublicFolderGivesNoOldVersionToThoseItsAccessListLeavesOut()
+    {
+        var file = Image(_public);
+        NewVersion(file);
+        NoAccess(file);
+
+        Info(file, 1).Status.ShouldBe(ResultStatus.Forbidden);
+        Link(file, 1).Status.ShouldBe(ResultStatus.Forbidden);
+        Link(file, 2).IsSuccess.ShouldBeTrue(); // the current one, named
+    }
+
+    [Fact]
+    public void APinnedVersionOfAPublicImageHasInfoForAnyoneSignedIn()
+    {
+        var file = Image(_public);
+        Hold(file, 1);
+        NewVersion(file);
+        NoAccess(file);
+
+        Info(file, 1).Value.Path.ShouldBe($"/api/storage/public/acme/{file.Id}/v1");
+    }
+
+    [Fact]
+    public void APrivateImageStaysForbidden()
+    {
+        var file = Image(_private);
+        NoAccess(file);
+
+        Info(file).Status.ShouldBe(ResultStatus.Forbidden);
+        Link(file).Status.ShouldBe(ResultStatus.Forbidden);
+    }
+
+    [Fact]
+    public void APublicFolderIsNotListedForThoseItsAccessListLeavesOut()
+    {
+        Set(_public, false);
+
+        new soft.square.net.WebApi.Modules.Storage.UseCases.Items.GetDownloadLinkHandler(_f.Access, _f.Store, _f.Stores, _f.Tickets, _f.Tenant, _f.Caller,
+                Options.Create(new StorageOptions()))
+            .Handle(new soft.square.net.WebApi.Modules.Storage.UseCases.Items.GetDownloadLinkQuery(_public.Id, null, false), Ct).AsTask().Result
+            .Status.ShouldBe(ResultStatus.Forbidden);
+    }
+
     [Fact]
     public void SettingTheFocalPointNeedsWriteAttributes()
     {

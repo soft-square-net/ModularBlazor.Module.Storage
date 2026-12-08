@@ -104,13 +104,18 @@ internal static class FileVersions
         return forRedirect ? tickets.LinkPath(ticket, lifetime) : tickets.Link(ticket, lifetime);
     }
 
-    /// <summary>A file the caller may read (Read data), and the version asked for (the current one by default).</summary>
+    /// <summary>
+    /// A file the caller may read (Read data), and the version asked for (the current one by default). A file in a public
+    /// folder is read by any signed-in caller (<see cref="ItemAccess.ReachToReadAsync"/>), its current version only.
+    /// </summary>
     public static async Task<Result<(Item Item, FileVersion Version)>> ReachAsync(ItemAccess access, Guid id, int? number, CancellationToken ct)
     {
-        var reached = await access.ReachAsync(id, StorageRights.ListFolder, ct);
+        var reached = await access.ReachToReadAsync(id, StorageRights.ListFolder, ct);
         if (!reached.IsSuccess) return reached.As<(Item, FileVersion)>();
         var item = reached.Value.Item;
         if (item.IsFolder) return Result<(Item, FileVersion)>.Invalid(new ValidationError("A folder has no content to download."));
+        if (reached.Value.ByPublicFolder && number is { } asked && asked != item.CurrentVersion)
+            return Result<(Item, FileVersion)>.Forbidden(StorageMessages.Denied);
         var version = item.Versions.FirstOrDefault(v => v.Number == (number ?? item.CurrentVersion));
         return version is null ? Result<(Item, FileVersion)>.NotFound($"'{item.Name}' has no version {number}.") : (item, version);
     }
