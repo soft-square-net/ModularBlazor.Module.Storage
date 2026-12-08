@@ -36,6 +36,7 @@ public static class ServiceConfigs
         services.AddScoped<Sharer>();
         services.AddScoped<ICallerProfile, CallerProfile>();
         services.AddScoped<ThumbnailLinks>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Lookups.FolderChoices>();
         services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Withdrawals.WithdrawnFiles>();
         services.AddScoped<ImageSources>();
         services.AddScoped<RenditionSweeper>();

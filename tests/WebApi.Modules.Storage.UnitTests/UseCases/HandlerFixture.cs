@@ -51,6 +51,7 @@ public sealed class HandlerFixture
                 && i.NameKey == soft.square.net.WebApi.Modules.Storage.Core.Common.ItemNames.Key(call.ArgAt<string>(1))));
         Store.NameKeysAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(call =>
             (IReadOnlySet<string>)_items.Values.Where(i => i.ParentId == call.Arg<Guid>() && !i.IsDeleted).Select(i => i.NameKey).ToHashSet());
+        Store.LiveFoldersAsync(Arg.Any<CancellationToken>()).Returns(_ => _items.Values.Where(i => i.IsFolder && !i.IsDeleted).OrderBy(i => i.Depth).ToArray());
         Store.WithSubfoldersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(new HashSet<Guid>());
         Store.When(s => s.Add(Arg.Any<Item>())).Do(call => Put(call.Arg<Item>()));
     }
