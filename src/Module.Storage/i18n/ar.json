@@ -266,5 +266,20 @@
   "Withdrawn": "محجوب",
   "Withdrawn ({0})": "محجوب ({0})",
   "Version {0} withdrawn ({1})": "الإصدار {0} محجوب ({1})",
-  "Withdrawn: it can no longer be used.": "محجوب: لم يعد من الممكن استخدامه."
+  "Withdrawn: it can no longer be used.": "محجوب: لم يعد من الممكن استخدامه.",
+  "Save to Files": "حفظ في الملفات",
+  "File name": "اسم الملف",
+  "\"{0}\" already exists in this folder. Replace it? The file there keeps its earlier versions.": "«{0}» موجود في هذا المجلد. هل تريد استبداله؟ يحتفظ الملف الموجود بإصداراته السابقة.",
+  "No": "لا",
+  "Replace": "استبدال",
+  "Saving…": "جارٍ الحفظ…",
+  "There is nothing to save.": "لا يوجد ما يُحفظ.",
+  "Open the folder to save into.": "افتح المجلد الذي تريد الحفظ فيه.",
+  "A name can have at most 255 characters.": "يمكن أن يتكوّن الاسم من 255 حرفًا على الأكثر.",
+  "A name cannot contain any of these characters: \\ / : * ? \" < > |": "لا يمكن أن يحتوي الاسم على أيٍّ من هذه الأحرف: \\ / : * ? \" < > |",
+  "\"{0}\" is a reserved name.": "«{0}» اسم محجوز.",
+  "Saved into \"{0}\".": "يُحفظ في «{0}».",
+  "A folder in it has this name. Choose another name.": "يوجد مجلد بهذا الاسم هنا. اختر اسمًا آخر.",
+  "The name is taken. Choose another name.": "الاسم مستخدم. اختر اسمًا آخر.",
+  "You cannot replace this file. Save it under another name.": "لا يمكنك استبدال هذا الملف. احفظه باسم آخر."
 }
