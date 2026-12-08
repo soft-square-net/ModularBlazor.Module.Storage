@@ -31,6 +31,9 @@ public interface IStorageStore
     /// <summary>Which of these folders have subfolders that are not deleted (the navigation tree's expand arrows).</summary>
     Task<IReadOnlySet<Guid>> WithSubfoldersAsync(IReadOnlyCollection<Guid> folderIds, CancellationToken ct);
 
+    /// <summary>Every folder of the tenant that is not deleted and not under a deleted folder (the <c>storage.folders</c> lookup).</summary>
+    Task<IReadOnlyList<Item>> LiveFoldersAsync(CancellationToken ct);
+
     /// <summary>Everything below a folder that is not deleted and not under a deleted folder, by depth.</summary>
     Task<IReadOnlyList<Item>> LiveDescendantsAsync(Item folder, CancellationToken ct);
 

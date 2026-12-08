@@ -49,6 +49,29 @@ public sealed class StorageStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task LiveFoldersLeaveOutFilesAndWhatIsInTheRecycleBin()
+    {
+        var (root, a, b, _) = await SeedAsync();
+        await using (var db = _database.For("acme"))
+        {
+            var store = new StorageStore(db);
+            var c = Item.CreateFolder(root, "c", "ana", Now);
+            var d = Item.CreateFolder(c, "d", "ana", Now);
+            store.Add(c);
+            store.Add(d);
+            await store.SaveAsync(Ct);
+            (await store.ChainAsync(c.Id, Ct))![^1].Delete("ana", Now); // d stays undeleted, but under a deleted folder
+            await store.SaveAsync(Ct);
+        }
+
+        await using var read = _database.For("acme");
+        var live = await new StorageStore(read).LiveFoldersAsync(Ct);
+
+        live.Select(i => i.Id).ShouldBe([root.Id, a.Id, b.Id]); // by depth, the file and c / d left out
+        live[0].Entries.Single().Rights.ShouldBe(StorageRights.Read);
+    }
+
+    [Fact]
     public async Task AnotherTenantSeesNothing()
     {
         var (_, _, _, doc) = await SeedAsync();

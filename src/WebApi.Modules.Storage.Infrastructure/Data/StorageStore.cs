@@ -29,6 +29,14 @@ internal sealed class StorageStore(StorageDbContext db) : IStorageStore
         return [.. ancestors.OrderBy(i => i.Depth), item];
     }
 
+    public async Task<IReadOnlyList<Item>> LiveFoldersAsync(CancellationToken ct)
+    {
+        var folders = await db.Items.Where(i => i.Kind == ItemKind.Folder && i.DeletedAt == null).ToListAsync(ct);
+        // A folder whose ancestor is in the recycle bin is not live: keep the folders whose whole chain was loaded.
+        var live = folders.Select(f => f.Id).ToHashSet();
+        return [.. folders.Where(f => f.AncestorIds().All(live.Contains)).OrderBy(f => f.Depth)];
+    }
+
     public async Task<IReadOnlyList<Item>> ChildrenAsync(Guid folderId, CancellationToken ct) =>
         await db.Items.Where(i => i.ParentId == folderId && i.DeletedAt == null).ToListAsync(ct);
 
