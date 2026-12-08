@@ -1,0 +1,39 @@
+@attribute [ClientDialog(StorageDialogs.SaveFile, Title = "Save to Files", MaxWidth = "720px")]
+
+@*
+  Dialog "Module.Storage/save-file" (see StorageDialogs.SaveFile): another module's file (a design, a report) saved into
+  a folder the user chooses, under a name they may change. A name that is taken asks first, then saves a new version of
+  that file. The module never touches the device: Storage uploads the bytes it was given.
+    parameters  { name, text? | base64?, contentType?, folderId? }
+    result      { id, name, size, contentType, version, folderId, replaced }
+*@
+
+<div class="mud-dialog-content">
+  <StorageBrowser @ref="_browser" Start="_start" OnFile="FileClicked" OnFolder="FolderChanged" />
+  <div class="st-save-name">
+    <label for="st-save-name">@L["File name"]</label>
+    <div class="mud-input-wrapper mud-input-wrapper--dense">
+      <input id="st-save-name" class="mud-input-slot" maxlength="255" dir="auto" value="@_name" disabled="@_busy"
+             @oninput="NameChanged" @onkeydown="KeyAsync" aria-describedby="st-save-why" />
+    </div>
+  </div>
+  <p id="st-save-why" class="st-pick-hint" role="status">@Hint()</p>
+  @if (_error is not null)
+  {
+    <p class="st-pick-error" role="alert">@_error</p>
+  }
+  @if (_replacing is not null)
+  {
+    <div class="st-save-confirm" role="alertdialog" aria-labelledby="st-save-confirm">
+      <p id="st-save-confirm">@L["\"{0}\" already exists in this folder. Replace it? The file there keeps its earlier versions.", _replacing.Name]</p>
+      <div class="st-save-buttons">
+        <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@_busy" @onclick="() => _replacing = null">@L["No"]</button>
+        <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-small" disabled="@_busy" @onclick="ReplaceAsync">@L["Replace"]</button>
+      </div>
+    </div>
+  }
+</div>
+<div class="mud-dialog-actions">
+  <button type="button" class="mud-button-root mud-button-text mud-button-medium" disabled="@_busy" @onclick="Dialog.Cancel">@L["Cancel"]</button>
+  <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(!CanSave)" @onclick="SaveAsync">@(_busy ? L["Saving…"] : L["Save"])</button>
+</div>

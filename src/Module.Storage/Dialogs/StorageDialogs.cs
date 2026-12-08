@@ -26,6 +26,17 @@ public static class StorageDialogs
     /// name }], publicFolder: bool }</c>, path from the top folder down to the chosen folder.
     /// </summary>
     public const string PickFolder = "Module.Storage/pick-folder";
+
+    /// <summary>
+    /// Save a file into a folder the user chooses: the save-to-folder dialog of every module that writes a file for the
+    /// user (an export), so no module saves to the device. Parameters <c>{ name: "Front page.template.json", text?:
+    /// "…", base64?: "…", contentType?: "application/json", folderId?: id }</c>: the content is <c>text</c> (saved as
+    /// UTF-8) or <c>base64</c>; <c>name</c> is the suggested name, which the user may change; <c>folderId</c> opens that
+    /// folder first (else My files). Only folders the user may add files to can be saved into. A name that is taken asks
+    /// before it saves, and then the file becomes a new version of the one there (the user needs the right to change
+    /// it). Result <c>{ id, name, size, contentType, version, folderId, replaced }</c>, ids as strings; null when cancelled.
+    /// </summary>
+    public const string SaveFile = "Module.Storage/save-file";
 }
 
 /// <summary>

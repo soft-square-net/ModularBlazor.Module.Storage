@@ -55,7 +55,7 @@
 .st-btn--primary { background: var(--mud-palette-primary); border-color: var(--mud-palette-primary); color: var(--mud-palette-primary-text, #fff); }
 .st-btn--primary:hover:not(:disabled) { filter: brightness(.92); background: var(--mud-palette-primary); }
 
-/* Pickers (dialogs Module.Storage/pick-files and pick-folder; shown on other modules' pages too). */
+/* Pickers (dialogs Module.Storage/pick-files, pick-folder and save-file; shown on other modules' pages too). */
 .st-picker { display: flex; flex-direction: column; gap: 8px; inline-size: 100%; min-inline-size: 0; box-sizing: border-box; }
 .st-pick-places { display: flex; gap: 4px; flex-wrap: wrap; }
 .st-pick-place { font: inherit; padding: 4px 12px; border-radius: 999px; cursor: pointer; border: 1px solid var(--mud-palette-lines-default);
@@ -140,3 +140,11 @@
 /* The office editor (Collabora Online in a frame), in its window like the image editor. */
 .st-office__frame { flex: 1 1 auto; min-block-size: 0; inline-size: 100%; border: 0; background: #fff; }
 .st-toolbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-block-end: 8px; }
+
+/* Save to Files (dialog Module.Storage/save-file): the name under the folder, and the replace question. */
+.st-save-name { display: flex; flex-direction: column; gap: 4px; margin-block-start: 8px; }
+.st-save-name label { font-size: .9rem; }
+.st-save-confirm { margin-block-start: 8px; padding: 8px 12px; border-radius: 4px; border: 1px solid var(--mud-palette-warning);
+  background: color-mix(in srgb, var(--mud-palette-warning) 10%, transparent); }
+.st-save-confirm p { margin: 0 0 8px; }
+.st-save-buttons { display: flex; gap: 8px; justify-content: flex-end; }

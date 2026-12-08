@@ -418,9 +418,15 @@ file's id and the snapshot: names change, the id does not.
 | --- | --- | --- |
 | `Module.Storage/pick-files` (provides `picker:asset`) | `{ multiple?, accept?: [".pdf", "image/*", "text/plain"] or "image/*,.pdf", folderId?, publicOnly? }` | `{ ids, items: [{ id, text, thumbnailUrl, url }], files: [{ id, name, size, contentType, version, folderId, publicUrl }] }` |
 | `Module.Storage/pick-folder` | `{ folderId?, rights?: "create" \| "read" }` (default `create`: the caller may add files) | `{ id, name, path: [{ id, name }], publicFolder }` |
+| `Module.Storage/save-file` | `{ name, text? or base64?, contentType?, folderId? }` (`text` is saved as UTF-8) | `{ id, name, size, contentType, version, folderId, replaced }` |
 
 Files that are pending or infected cannot be chosen. `publicOnly` offers only files in public folders, and `publicUrl`
 is their anonymous address (null elsewhere), for published pages.
+
+`save-file` is the save-to-folder dialog: a module that writes a file for the user (an export) hands Storage the bytes
+instead of saving to the device. The user picks a folder they may add files to and may change the name. A taken name
+asks first ("Replace it?"); replacing makes the file there a new version, which needs the right to change it. Storage
+uploads the bytes itself, so its rights, quota and virus check apply as to any upload.
 
 ## Open with (file handlers)
 
