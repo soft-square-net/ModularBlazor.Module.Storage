@@ -69,7 +69,7 @@
           <h2 id="st-buckets-h" class="mud-typography mud-typography-h6">@L["Buckets of \"{0}\"", selected.Name]</h2>
           <form class="st-row st-wrap" @onsubmit="CreateBucketAsync" @onsubmit:preventDefault>
             <label class="st-field st-grow">@L["New bucket"]
-              <input class="st-input" dir="ltr" @bind="_newBucket" placeholder="acme-files" maxlength="63" autocomplete="off" />
+              <input class="st-input" dir="ltr" @bind="_newBucket" @bind:event="oninput" placeholder="acme-files" maxlength="63" autocomplete="off" />
             </label>
             <button type="submit" class="st-btn st-btn--primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_newBucket))">@L["Create bucket"]</button>
           </form>
