@@ -100,7 +100,7 @@
                         <button type="button" class="st-btn" disabled="@_busy" @onclick="() => OpenAccessAsync(bucket)">@L["Access"]</button>
                       }
                       <button type="button" class="st-btn st-btn--danger" disabled="@(_busy || bucket.UsedBy?.Count > 0)"
-                              title="@(bucket.UsedBy?.Count > 0 ? L["New files go to this bucket."] : null)" @onclick="() => _deleting = bucket">@L["Delete"]</button>
+                              title="@(bucket.UsedBy?.Count > 0 ? L["New files go to this bucket."].Value : null)" @onclick="() => _deleting = bucket">@L["Delete"]</button>
                     </td>
                   </tr>
                 }

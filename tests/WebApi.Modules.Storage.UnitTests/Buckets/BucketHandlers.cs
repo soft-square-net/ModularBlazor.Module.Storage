@@ -68,7 +68,7 @@ public sealed class BucketHandlers
         var refused = await new DeleteBucketHandler(_admin, _census, Audit).Handle(new DeleteBucketCommand("minio", "cool"), Ct);
         refused.Status.ShouldBe(ResultStatus.Conflict);
         refused.Errors.Single().ShouldContain("tenant acme (cool tier)");
-        await _admin.DidNotReceiveWithAnyArgs().DeleteAsync(default!, default!, default);
+        await _admin.DidNotReceiveWithAnyArgs().DeleteAsync(default!, default!, Ct);
 
         _admin.DeleteAsync("minio", "spare", Arg.Any<CancellationToken>()).Returns(Result.Success());
         (await new DeleteBucketHandler(_admin, _census, Audit).Handle(new DeleteBucketCommand("minio", "spare"), Ct)).IsSuccess.ShouldBeTrue();

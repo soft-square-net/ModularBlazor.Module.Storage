@@ -4,11 +4,12 @@ namespace soft.square.net.WebApi.Modules.Storage.IntegrationTests;
 
 /// <summary>
 /// An S3 server for the tests: the one named by STORAGE_TEST_S3_URL (and its keys) when set, else MinIO in Docker
-/// (Testcontainers; the playground's image). Without either, the tests that need it are skipped.
+/// (Testcontainers). Without either, the tests that need it are skipped.
 /// </summary>
 public sealed class MinioServer : IAsyncLifetime
 {
-    public const string Image = "minio/minio:RELEASE.2025-09-07T16-13-09Z";
+    // minio/minio is no longer published on Docker Hub; pgsty/minio is a community build of the same server.
+    public const string Image = "pgsty/minio:RELEASE.2026-08-04T00-00-00Z";
     private MinioContainer? _container;
 
     public string? Url { get; private set; }

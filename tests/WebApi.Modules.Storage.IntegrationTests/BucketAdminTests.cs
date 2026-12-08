@@ -181,7 +181,11 @@ public sealed class BucketAdminTests(MinioServer minio) : IClassFixture<MinioSer
         (await admin.DeleteAsync("files", "news", Ct)).IsSuccess.ShouldBeTrue();
         (await admin.SetPublicReadAsync("files", "news", true, Ct)).Status.ShouldBe(Ardalis.Result.ResultStatus.Invalid);
     }
+}
 
+/// <summary>The bucket admin's pure helpers: no S3 server needed.</summary>
+public sealed class BucketPolicyTests
+{
     [Theory]
     [InlineData(null, BucketAccess.Private, false)]
     [InlineData("""{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::news/*"]}]}""", BucketAccess.PublicRead, true)]
