@@ -548,7 +548,7 @@ dotnet test
 ```
 
 The S3 tests (the S3 store and the bucket admin) start MinIO in Docker with Testcontainers
-(`minio/minio:RELEASE.2025-09-07T16-13-09Z`). Without Docker they are skipped locally, and fail in CI. To use a server
+(`pgsty/minio:RELEASE.2026-08-04T00-00-00Z`, a community build of MinIO, since `minio/minio` left Docker Hub). Without Docker they are skipped locally, and fail in CI. To use a server
 of your own instead:
 
 ```bash
