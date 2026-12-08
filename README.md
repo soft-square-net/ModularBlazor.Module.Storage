@@ -133,6 +133,14 @@ Under `/api/storage`, tenant-bound (header `X-Tenant`, the host name or the toke
 | `DELETE /items/{id}/versions/{number}` | Delete an old version (not the current one) |
 | `GET /groups`; `POST`, `PUT`, `DELETE /groups/...` (`storage.admin`) | Storage groups |
 | `POST /maintenance/sweep` (`storage.admin`) | Run the tenant's sweep now; returns what it purged and freed |
+| `GET /placement` (`storage.admin`) | Where the tenant's new files go (connection, bucket, prefix), its quota, use and tiers |
+| `GET /admin/connections` (`platform.modules.manage`, no tenant needed) | The configured connections (secrets never shown, access keys masked) and the placements using each |
+| `POST /admin/connections/{connection}/test` | Ask the server for its buckets (a folder: write a probe file) |
+| `GET`, `POST /admin/connections/{connection}/buckets` | List buckets (with the placements using each); create one (private) |
+| `DELETE /admin/connections/{connection}/buckets/{bucket}` | Delete an empty bucket no placement writes to (409 otherwise) |
+| `GET`, `PUT /admin/connections/{connection}/buckets/{bucket}/access` | Private or public-read (`confirm` = the bucket's name); a custom policy is shown |
+| `PUT /admin/connections/{connection}/buckets/{bucket}/cors` | GET/HEAD from these origins; none removes the rules |
+| `GET /admin/tenants`, `GET`, `PUT /admin/tenants/{tenant}/placement` | Each active tenant's placement; set one (all empty: back to the host's settings) |
 | `GET /people?search=` | Storage's people (members who have used Files), by name or email; at least 2 characters |
 | `GET /shared-with-me` | Items shared with the caller by name, with the owner and where they are |
 | `GET /items/{id}/sharing` | The Share dialog: the people, the links, whether the folder is (or is in) a public folder |
@@ -388,6 +396,38 @@ Modules__Settings__storage__Storage__Tenants__acme__Quota=10737418240
 
 Removing a connection that blobs were written to makes those files unreadable (the error names the connection).
 
+### Buckets and tenants' placements (admin pages)
+
+Connections stay in the host's settings, and their secrets with them. Two pages of the Files client module work on what
+they point at:
+
+- **Storage connections** (`/files/storage-admin`, platform admins: `platform.modules.manage`, never while acting as
+  someone else). It lists the connections, with access keys masked and secrets never shown. For each connection:
+  - **Test**: list the buckets, or write a probe file to a folder.
+  - Buckets: list, create, and delete an empty bucket that no placement writes to.
+  - Access: private (no policy) or public-read. Public-read needs the bucket's name typed to confirm.
+  - CORS: GET/HEAD from the origins given.
+
+  The **Tenants** tab sets where each tenant's new files go: connection, bucket, prefix and quota.
+- **Storage location** (`/files/storage-location`, Storage admins of the tenant): where the tenant's new files go, its
+  quota and use. Read only.
+
+The placement a platform admin sets is kept in the tenant's own database (table `storage.placement_settings`). It applies
+over `Storage:Tenants:{tenant}` and `Storage:Default`:
+
+- A connection named there brings its own bucket and prefix.
+- Values left empty fall back on the host's.
+- Version retention and the Cool and Archive tiers always come from the host.
+
+Changing it moves only new files. Each change is a `storage.placement-changed` event in the tenant's feed. Every
+bucket operation is logged under `soft.square.net.WebApi.Modules.Storage.Audit` with the caller's id.
+
+Keep buckets **private**. Storage never needs public-read. Its public folders are served by `/api/storage/public/...`,
+which checks the folder and then redirects to a short-lived presigned link. A public-read bucket opens every object to
+anyone who once had its address, private folders' files included, even after the file is made private or withdrawn.
+
+MinIO answers per-bucket CORS with `NotImplemented`: set `MINIO_API_CORS_ALLOW_ORIGIN` on the server instead.
+
 ### Download links behind a gateway
 
 On the local disk the module signs its own download links. Those handed out in JSON (`GET /items/{id}/link`, a share
@@ -507,10 +547,11 @@ dotnet build
 dotnet test
 ```
 
-The S3 store's tests run against a real server when one is given, and are skipped otherwise:
+The S3 tests (the S3 store and the bucket admin) start MinIO in Docker with Testcontainers
+(`minio/minio:RELEASE.2025-09-07T16-13-09Z`). Without Docker they are skipped locally, and fail in CI. To use a server
+of your own instead:
 
 ```bash
-docker run -d -p 9000:9000 -e MINIO_ROOT_USER=storagetest -e MINIO_ROOT_PASSWORD=<secret> minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
 STORAGE_TEST_S3_URL=http://localhost:9000 STORAGE_TEST_S3_ACCESS_KEY=storagetest STORAGE_TEST_S3_SECRET_KEY=<secret> dotnet test
 ```
 

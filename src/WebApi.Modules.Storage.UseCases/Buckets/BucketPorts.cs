@@ -24,6 +24,7 @@ public sealed record ConnectionTestDto(string Connection, bool Ok, long Millisec
 public sealed record BucketDto(string Name, DateTimeOffset? CreatedAt, IReadOnlyList<string> UsedBy);
 
 /// <summary>Who may read a bucket's objects without a signed link.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<BucketAccess>))]
 public enum BucketAccess
 {
     /// <summary>No bucket policy: only signed requests (and presigned links) read objects. What Storage needs.</summary>

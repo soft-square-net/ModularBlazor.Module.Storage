@@ -148,3 +148,21 @@
   background: color-mix(in srgb, var(--mud-palette-warning) 10%, transparent); }
 .st-save-confirm p { margin: 0 0 8px; }
 .st-save-buttons { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* Storage connections and Storage location (admin pages). */
+.st-admin__table td { vertical-align: top; }
+.st-admin__table tr.is-on > td { background: var(--mud-palette-action-default-hover); }
+.st-admin__addr { white-space: normal !important; word-break: break-all; max-inline-size: 28em; }
+.st-admin__section { margin-block-start: 20px; }
+.st-admin__policy { max-block-size: 200px; overflow: auto; font-size: .75rem; padding: 8px; background: var(--mud-palette-background-gray, transparent); border-radius: 4px; }
+.st-admin__choice { border: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 4px; }
+.st-admin__choice legend { font-weight: 600; margin-block-end: 4px; }
+.st-admin__origins { inline-size: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; }
+.st-admin__facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0 0 12px; }
+.st-admin__facts dt { font-weight: 600; color: var(--mud-palette-text-secondary); }
+.st-admin__facts dd { margin: 0; }
+.st-admin__meter { display: inline-block; vertical-align: middle; inline-size: 160px; block-size: 8px; margin-inline-start: 8px; border-radius: 4px; background: var(--mud-palette-lines-default); overflow: hidden; }
+.st-admin__meter > span { display: block; block-size: 100%; background: var(--mud-palette-primary); }
+.st-scroll { overflow-x: auto; }
+.st-ok { color: var(--mud-palette-success); font-weight: 600; margin-inline-end: 6px; }
+.st-bad { color: var(--mud-palette-error); font-weight: 600; margin-inline-end: 6px; }

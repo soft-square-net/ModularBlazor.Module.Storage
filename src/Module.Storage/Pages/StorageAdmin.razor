@@ -1,0 +1,264 @@
+@page "/files/storage-admin"
+
+@*
+  Storage connections (platform admins: platform.modules.manage). The connections come from the host's settings and
+  are shown, never edited here (their secrets stay there). Per connection: a test, its buckets (create, delete an empty
+  one, access and CORS), and each tenant's placement: where its new files go.
+*@
+
+<PageHeader Title="@L["Storage connections"]" />
+
+<div class="mud-container mud-container--maxwidth-false st-page st-admin">
+  <p class="st-banner" role="note">
+    <span>@L["Storage serves its public folders itself (/api/storage/public/...) and hands out short-lived links for everything else: keep buckets private."]</span>
+  </p>
+
+  @if (_error is not null)
+  {
+    <p class="st-error" role="alert">@_error</p>
+  }
+  else if (_connections is null)
+  {
+    <p class="st-muted">@L["Loading…"]</p>
+  }
+  else
+  {
+    <div class="st-tabs" role="tablist">
+      <button type="button" role="tab" class="st-tab @(_tab == "connections" ? "is-on" : "")" aria-selected="@(_tab == "connections")" @onclick='() => _tab = "connections"'>@L["Connections and buckets"]</button>
+      <button type="button" role="tab" class="st-tab @(_tab == "tenants" ? "is-on" : "")" aria-selected="@(_tab == "tenants")" @onclick="ShowTenantsAsync">@L["Tenants"]</button>
+    </div>
+
+    @if (_tab == "connections")
+    {
+      <p class="st-muted st-small">@L["Connections are set in the host's settings (Storage:Connections:{name}); their secret keys stay there and are never shown."]</p>
+      <div class="st-scroll">
+        <table class="st-versions st-admin__table">
+          <thead><tr><th>@L["Name"]</th><th>@L["Kind"]</th><th>@L["Address"]</th><th>@L["Access key"]</th><th>@L["Used by"]</th><th></th></tr></thead>
+          <tbody>
+            @foreach (var c in _connections)
+            {
+              var connection = c;
+              <tr class="@(_selected?.Name == connection.Name ? "is-on" : "")">
+                <td><strong>@connection.Name</strong></td>
+                <td>@KindText(connection.Kind)</td>
+                <td dir="ltr" class="st-admin__addr">@(connection.ServiceUrl ?? connection.Root ?? (connection.Kind == "S3" ? $"Amazon S3 ({connection.Region})" : ""))@if (connection.PublicUrl is { } pub) { <br /><span class="st-muted">@L["Browsers: {0}", pub]</span> }</td>
+                <td dir="ltr">@(connection.AccessKey ?? "—") @if (connection.Kind == "S3") { <span class="st-muted">@(connection.HasSecretKey ? L["secret set"] : L["no secret (default AWS credentials)"])</span> }</td>
+                <td>@UsedBy(connection.UsedBy)</td>
+                <td class="st-actions">
+                  <button type="button" class="st-btn" disabled="@_busy" @onclick="() => TestAsync(connection)">@L["Test"]</button>
+                  @if (connection.Kind != "Disk")
+                  {
+                    <button type="button" class="st-btn" disabled="@_busy" @onclick="() => SelectAsync(connection)">@L["Buckets"]</button>
+                  }
+                </td>
+              </tr>
+              @if (_tests.TryGetValue(connection.Name, out var test))
+              {
+                <tr><td colspan="6"><span class="@(test.Ok ? "st-ok" : "st-bad")" role="status">@(test.Ok ? L["Connected"] : L["Not connected"])</span>
+                  <span class="st-muted">@L["{0} ms", test.Milliseconds]@if (test.Buckets is { } n) { <text> · @L["{0} buckets", n]</text> }</span>
+                  <span dir="auto">@test.Message</span></td></tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (_selected is { } selected)
+      {
+        <section class="st-admin__section" aria-labelledby="st-buckets-h">
+          <h2 id="st-buckets-h" class="mud-typography mud-typography-h6">@L["Buckets of \"{0}\"", selected.Name]</h2>
+          <form class="st-row st-wrap" @onsubmit="CreateBucketAsync" @onsubmit:preventDefault>
+            <label class="st-field st-grow">@L["New bucket"]
+              <input class="st-input" dir="ltr" @bind="_newBucket" placeholder="acme-files" maxlength="63" autocomplete="off" />
+            </label>
+            <button type="submit" class="st-btn st-btn--primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_newBucket))">@L["Create bucket"]</button>
+          </form>
+          <p class="st-muted st-small">@L["3 to 63 lower-case letters, digits, dots and hyphens. A new bucket is private."]</p>
+          @if (_buckets is null)
+          {
+            <p class="st-muted">@L["Loading…"]</p>
+          }
+          else if (_buckets.Count == 0)
+          {
+            <p class="st-muted">@L["This connection has no buckets."]</p>
+          }
+          else
+          {
+            <table class="st-versions">
+              <thead><tr><th>@L["Bucket"]</th><th>@L["Created"]</th><th>@L["Used by"]</th><th></th></tr></thead>
+              <tbody>
+                @foreach (var b in _buckets)
+                {
+                  var bucket = b;
+                  <tr>
+                    <td dir="ltr">@bucket.Name</td>
+                    <td>@(bucket.CreatedAt?.ToLocalTime().ToString("g") ?? "—")</td>
+                    <td>@UsedBy(bucket.UsedBy)</td>
+                    <td class="st-actions">
+                      @if (selected.Kind == "S3")
+                      {
+                        <button type="button" class="st-btn" disabled="@_busy" @onclick="() => OpenAccessAsync(bucket)">@L["Access"]</button>
+                      }
+                      <button type="button" class="st-btn st-btn--danger" disabled="@(_busy || bucket.UsedBy?.Count > 0)"
+                              title="@(bucket.UsedBy?.Count > 0 ? L["New files go to this bucket."] : null)" @onclick="() => _deleting = bucket">@L["Delete"]</button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </section>
+      }
+    }
+    else
+    {
+      <p class="st-muted st-small">@L["Where each tenant's new files go. Files already written stay where they are."]</p>
+      @if (_tenants is null)
+      {
+        <p class="st-muted">@L["Loading…"]</p>
+      }
+      else
+      {
+        <div class="st-scroll">
+          <table class="st-versions">
+            <thead><tr><th>@L["Tenant"]</th><th>@L["Connection"]</th><th>@L["Bucket"]</th><th>@L["Prefix"]</th><th>@L["Used"]</th><th>@L["Set by"]</th><th></th></tr></thead>
+            <tbody>
+              @foreach (var t in _tenants)
+              {
+                var tenant = t;
+                <tr>
+                  <td><strong dir="ltr">@tenant.TenantId</strong></td>
+                  <td dir="ltr">@tenant.Connection</td>
+                  <td dir="ltr">@(tenant.Bucket ?? "—")</td>
+                  <td dir="ltr">@(string.IsNullOrEmpty(tenant.Prefix) ? "—" : tenant.Prefix)</td>
+                  <td>@UsageText(tenant)</td>
+                  <td>@(tenant.Own is { } own ? L["{0}, {1}", own.UpdatedBy, own.UpdatedAt.ToLocalTime().ToString("g")] : L["Host settings"])</td>
+                  <td class="st-actions"><button type="button" class="st-btn" disabled="@_busy" @onclick="() => EditPlacementAsync(tenant)">@L["Change"]</button></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  }
+
+  @if (_status is not null)
+  {
+    <p class="st-muted" role="status">@_status</p>
+  }
+</div>
+
+@if (_access is { } access)
+{
+  <div class="st-scrim" @onclick="CloseAccess"></div>
+  <div class="st-modal st-modal--wide" role="dialog" aria-modal="true" aria-labelledby="st-access-title">
+    <h2 id="st-access-title" class="mud-typography mud-typography-h6">@L["Access to \"{0}\"", access.Bucket]</h2>
+    <p>
+      @L["Now:"] <strong>@AccessText(access.Access)</strong>
+      @if (access.Anonymous) { <span class="st-bad">@L["Anyone can read files in this bucket without signing in."]</span> }
+    </p>
+    @if (access.Access == BucketAccess.Custom && access.Policy is { } policy)
+    {
+      <details><summary>@L["Policy set on the server"]</summary><pre class="st-admin__policy" dir="ltr">@policy</pre></details>
+      <p class="st-muted st-small">@L["Choosing Private removes this policy."]</p>
+    }
+    <fieldset class="st-admin__choice">
+      <legend>@L["Who may read files"]</legend>
+      <label class="st-check"><input type="radio" name="st-access" checked="@(_wantPublic == false)" @onchange="() => _wantPublic = false" /> @L["Private: only signed requests and short-lived links (recommended)"]</label>
+      <label class="st-check"><input type="radio" name="st-access" checked="@_wantPublic" @onchange="() => _wantPublic = true" /> @L["Public-read: anyone who knows a file's address"]</label>
+    </fieldset>
+    @if (_wantPublic)
+    {
+      <p class="st-error st-small" role="alert">@L["Every file in the bucket becomes readable by anyone, private folders' files too, and stays so after it is made private or withdrawn in Storage. Storage's public folders do not need this."]</p>
+      <label class="st-field">@L["Type the bucket's name to confirm"]
+        <input class="st-input" dir="ltr" @bind="_confirm" @bind:event="oninput" autocomplete="off" />
+      </label>
+    }
+    <div class="st-modal__buttons">
+      <button type="button" class="st-btn st-btn--primary" disabled="@(_busy || (_wantPublic && _confirm != access.Bucket) || (_wantPublic == (access.Access == BucketAccess.PublicRead)))"
+              @onclick="SaveAccessAsync">@L["Save access"]</button>
+    </div>
+
+    <h3 class="st-security__h">@L["CORS"]</h3>
+    @if (!access.CorsSupported)
+    {
+      <p class="st-muted st-small">@L["This server has no per-bucket CORS (MinIO sets it for the whole server: MINIO_API_CORS_ALLOW_ORIGIN)."]</p>
+    }
+    else
+    {
+      <p class="st-muted st-small">@L["Sites whose pages may fetch the bucket's files (GET, HEAD) through short-lived links. One origin per line, e.g. https://news.example.com; none removes the rules."]</p>
+      <textarea class="st-input st-admin__origins" dir="ltr" rows="4" @bind="_origins" aria-label="@L["Allowed origins"]"></textarea>
+      <div class="st-modal__buttons">
+        <button type="button" class="st-btn" disabled="@_busy" @onclick="AddThisSite">@L["Add this site"]</button>
+        <button type="button" class="st-btn st-btn--primary" disabled="@_busy" @onclick="SaveCorsAsync">@L["Save CORS"]</button>
+      </div>
+    }
+    @if (_dialogError is not null) { <p class="st-security__error" role="alert">@_dialogError</p> }
+    <div class="st-modal__buttons">
+      <button type="button" class="st-btn" @onclick="CloseAccess">@L["Close"]</button>
+    </div>
+  </div>
+}
+
+@if (_deleting is { } deleting)
+{
+  <div class="st-scrim st-scrim--top" @onclick="() => _deleting = null"></div>
+  <div class="st-modal st-modal--top" role="alertdialog" aria-modal="true" aria-labelledby="st-delete-title">
+    <h2 id="st-delete-title" class="mud-typography mud-typography-h6">@L["Delete the bucket \"{0}\"?", deleting.Name]</h2>
+    <p>@L["Only an empty bucket is deleted. This cannot be undone."]</p>
+    <div class="st-modal__buttons">
+      <button type="button" class="st-btn" @onclick="() => _deleting = null">@L["Cancel"]</button>
+      <button type="button" class="st-btn st-btn--danger" disabled="@_busy" @onclick="DeleteBucketAsync">@L["Delete"]</button>
+    </div>
+  </div>
+}
+
+@if (_editing is { } editing)
+{
+  <div class="st-scrim" @onclick="() => _editing = null"></div>
+  <div class="st-modal st-modal--wide" role="dialog" aria-modal="true" aria-labelledby="st-placement-title">
+    <h2 id="st-placement-title" class="mud-typography mud-typography-h6">@L["Where new files of \"{0}\" go", editing.TenantId]</h2>
+    <form @onsubmit="SavePlacementAsync" @onsubmit:preventDefault>
+      <div class="st-row st-wrap">
+        <label class="st-field">@L["Connection"]
+          <select class="st-input" value="@_pConnection" @onchange="ConnectionChangedAsync">
+            <option value="">@L["(host settings)"]</option>
+            @foreach (var c in _connections!)
+            {
+              <option value="@c.Name">@c.Name (@KindText(c.Kind))</option>
+            }
+          </select>
+        </label>
+        <label class="st-field st-grow">@L["Bucket"]
+          @if (_pBuckets is { Count: > 0 } choices)
+          {
+            <select class="st-input" dir="ltr" @bind="_pBucket">
+              <option value="">@L["(none)"]</option>
+              @foreach (var b in choices) { <option value="@b.Name">@b.Name</option> }
+            </select>
+          }
+          else
+          {
+            <input class="st-input" dir="ltr" @bind="_pBucket" disabled="@(SelectedKind == "Disk")" />
+          }
+        </label>
+      </div>
+      <div class="st-row st-wrap">
+        <label class="st-field st-grow">@L["Prefix (folder inside the bucket)"]
+          <input class="st-input" dir="ltr" @bind="_pPrefix" placeholder="@editing.TenantId/" disabled="@(SelectedKind == "Disk")" />
+        </label>
+        <label class="st-field">@L["Quota (GB; 0: no limit; empty: host settings)"]
+          <input class="st-input st-narrow" type="number" min="0" step="0.1" @bind="_pQuotaGb" />
+        </label>
+      </div>
+      <p class="st-muted st-small">@L["Files already written stay where they are; only new files go to the new place."]</p>
+      @if (_dialogError is not null) { <p class="st-security__error" role="alert">@_dialogError</p> }
+      <div class="st-modal__buttons">
+        <button type="button" class="st-btn" disabled="@(_busy || editing.Own is null)" @onclick="ResetPlacementAsync">@L["Use the host settings"]</button>
+        <button type="button" class="st-btn" @onclick="() => _editing = null">@L["Cancel"]</button>
+        <button type="submit" class="st-btn st-btn--primary" disabled="@_busy">@L["Save"]</button>
+      </div>
+    </form>
+  </div>
+}

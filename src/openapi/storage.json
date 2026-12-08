@@ -1957,6 +1957,416 @@
         }
       }
     },
+    "/api/storage/admin/connections": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The configured blob connections (secrets never shown; access keys masked) and the placements that write to each.",
+        "operationId": "Storage_ListConnections",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/connections/{connection}/test": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Ask the connection's server for its buckets (a folder connection: write a probe file), and say how it went.",
+        "operationId": "Storage_TestConnection",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTestDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/connections/{connection}/buckets": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The connection's buckets (a folder connection: its sub-folders), with the placements that write to each.",
+        "operationId": "Storage_ListBuckets",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BucketDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Create a bucket (private: no policy) on the connection.",
+        "operationId": "Storage_CreateBucket",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBucketRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BucketDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/connections/{connection}/buckets/{bucket}": {
+      "delete": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Delete an empty bucket that no placement writes to.",
+        "operationId": "Storage_DeleteBucket",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/storage/admin/connections/{connection}/buckets/{bucket}/access": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The bucket's policy (private, public-read or custom) and CORS origins.",
+        "operationId": "Storage_GetBucketAccess",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BucketAccessDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Make the bucket private (remove its policy) or public-read (confirm with its name). Storage's public folders never need public-read.",
+        "operationId": "Storage_SetBucketAccess",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBucketAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BucketAccessDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/connections/{connection}/buckets/{bucket}/cors": {
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Let browsers on these origins GET/HEAD the bucket's objects (presigned links fetched by the client); none removes the rules.",
+        "operationId": "Storage_SetBucketCors",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBucketCorsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BucketAccessDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/tenants": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Where each active tenant's new files go, its quota and use.",
+        "operationId": "Storage_ListTenantPlacements",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlacementDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/tenants/{tenant}/placement": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Where a tenant's new files go, its quota and use.",
+        "operationId": "Storage_GetTenantPlacement",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacementDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Set where a tenant's new files go (connection, bucket, prefix) and its quota; files already written stay where they are.",
+        "operationId": "Storage_SetTenantPlacement",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPlacementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacementDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/placement": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Where the tenant's new files go, its quota and use (Storage admins; set by platform admins).",
+        "operationId": "Storage_GetPlacement",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacementDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/shares/{tenant}/{token}": {
       "get": {
         "tags": [
@@ -2274,6 +2684,188 @@
           }
         }
       },
+      "BucketAccess": {
+        "enum": [
+          "Private",
+          "PublicRead",
+          "Custom"
+        ],
+        "type": "string"
+      },
+      "BucketAccessDto": {
+        "required": [
+          "connection",
+          "bucket",
+          "access",
+          "anonymous",
+          "policy",
+          "corsSupported",
+          "corsOrigins"
+        ],
+        "type": "object",
+        "properties": {
+          "connection": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "access": {
+            "$ref": "#/components/schemas/BucketAccess"
+          },
+          "anonymous": {
+            "type": "boolean"
+          },
+          "policy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "corsSupported": {
+            "type": "boolean"
+          },
+          "corsOrigins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "BucketDto": {
+        "required": [
+          "name",
+          "createdAt",
+          "usedBy"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "usedBy": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ConnectionDto": {
+        "required": [
+          "name",
+          "kind",
+          "serviceUrl",
+          "region",
+          "publicUrl",
+          "forcePathStyle",
+          "accessKey",
+          "hasSecretKey",
+          "createBucket",
+          "storageClass",
+          "root"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "serviceUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publicUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "forcePathStyle": {
+            "type": "boolean"
+          },
+          "accessKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasSecretKey": {
+            "type": "boolean"
+          },
+          "createBucket": {
+            "type": "boolean"
+          },
+          "storageClass": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "root": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "usedBy": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ConnectionTestDto": {
+        "required": [
+          "connection",
+          "ok",
+          "milliseconds",
+          "message",
+          "buckets"
+        ],
+        "type": "object",
+        "properties": {
+          "connection": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "milliseconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "message": {
+            "type": "string"
+          },
+          "buckets": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "CopyItemsCommand": {
         "required": [
           "ids",
@@ -2291,6 +2883,17 @@
           "targetFolderId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "CreateBucketRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -3141,6 +3744,51 @@
           }
         }
       },
+      "OwnPlacementDto": {
+        "required": [
+          "connection",
+          "bucket",
+          "prefix",
+          "quota",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "type": "object",
+        "properties": {
+          "connection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quota": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": "string"
+          }
+        }
+      },
       "PersonDto": {
         "required": [
           "userId",
@@ -3194,6 +3842,75 @@
           "legal": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "PlacementDto": {
+        "required": [
+          "tenantId",
+          "connection",
+          "connectionKind",
+          "bucket",
+          "prefix",
+          "quota",
+          "used",
+          "pending",
+          "tiers",
+          "own"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string"
+          },
+          "connection": {
+            "type": "string"
+          },
+          "connectionKind": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quota": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "own": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OwnPlacementDto"
+              }
+            ]
           }
         }
       },
@@ -3429,6 +4146,38 @@
           }
         }
       },
+      "SetBucketAccessRequest": {
+        "required": [
+          "access",
+          "confirm"
+        ],
+        "type": "object",
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/BucketAccess"
+          },
+          "confirm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SetBucketCorsRequest": {
+        "required": [
+          "origins"
+        ],
+        "type": "object",
+        "properties": {
+          "origins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "SetOwnerRequest": {
         "required": [
           "ownerId"
@@ -3440,6 +4189,42 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "SetPlacementRequest": {
+        "required": [
+          "connection",
+          "bucket",
+          "prefix",
+          "quota"
+        ],
+        "type": "object",
+        "properties": {
+          "connection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quota": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
           }
         }
       },
