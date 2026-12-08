@@ -1,5 +1,7 @@
+using soft.square.net.WebApi.Contracts.Tenancy;
 using Carter;
 using soft.square.net.WebApi.Modules.Storage.Web.Access;
+using soft.square.net.WebApi.Modules.Storage.Web.Buckets;
 using soft.square.net.WebApi.Modules.Storage.Web.Events;
 using soft.square.net.WebApi.Modules.Storage.Web.Holds;
 using soft.square.net.WebApi.Modules.Storage.Web.Images;
@@ -18,7 +20,8 @@ namespace soft.square.net.WebApi.Modules.Storage.Web;
 /// session's access token and the editor's signature), group administration (<c>storage.admin</c>)
 /// the files' lifecycle (holds and tiers: <c>storage.lifecycle</c> for other modules' services, or Storage users who may read the file)
 /// withdrawals (<c>storage.withdraw</c>, or Storage users who may read the file, to read them)
-/// and the event feed (<c>storage.events</c>, for workflow services, or <c>storage.admin</c>).
+/// the event feed (<c>storage.events</c>, for workflow services, or <c>storage.admin</c>)
+/// and bucket administration (<c>platform.modules.manage</c>: connections, buckets, tenants' placements; the tenant's own placement is read by <c>storage.admin</c> too).
 /// </summary>
 public sealed class StorageRoutes : ICarterModule
 {
@@ -44,6 +47,10 @@ public sealed class StorageRoutes : ICarterModule
             StoragePermissions.Withdraw, StoragePermissions.LegalHolds, StoragePermissions.Lifecycle));
 
         EventEndpoints.Map(storage.MapGroup("").RequirePermission(StoragePermissions.Events, StoragePermissions.Admin));
+
+        // Connections, buckets and tenants' placements: platform admins, with or without a tenant.
+        BucketEndpoints.MapPlatform(storage.MapGroup("").RequirePermission(PlatformPermissions.ModulesManage).TenantOptional());
+        BucketEndpoints.MapTenant(storage.MapGroup("").RequirePermission(StoragePermissions.Admin, PlatformPermissions.ModulesManage));
 
         ItemEndpoints.MapLinks(storage);
         ShareEndpoints.MapAnonymous(storage);

@@ -7,7 +7,7 @@ using soft.square.net.WebApi.Modules.Storage.Infrastructure.Data;
 
 #nullable disable
 
-namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Migrations.MySql
+namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.MySql
 {
     [DbContext(typeof(StorageDbContext))]
     partial class StorageDbContextModelSnapshot : ModelSnapshot
@@ -504,6 +504,46 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Migrations.MySql
                         .IsUnique();
 
                     b.ToTable("storage_people", (string)null);
+                });
+
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate.PlacementSetting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Bucket")
+                        .HasMaxLength(63)
+                        .HasColumnType("varchar(63)");
+
+                    b.Property<string>("Connection")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Prefix")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<long?>("Quota")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("storage_placement_settings", (string)null);
                 });
 
             modelBuilder.Entity("soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate.Rendition", b =>

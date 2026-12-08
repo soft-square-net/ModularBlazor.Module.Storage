@@ -255,4 +255,26 @@ public sealed class StorageStoreTests : IDisposable
             (await store.SearchPeopleAsync("bob", 10, Ct)).ShouldBeEmpty();
         }
     }
+
+    [Fact]
+    public async Task KeepsOnePlacementSettingPerTenant()
+    {
+        await using (var db = _database.For("acme"))
+        {
+            var store = new StorageStore(db);
+            (await store.PlacementSettingAsync(Ct)).ShouldBeNull();
+            var own = soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate.PlacementSetting.Create("admin", Now);
+            own.Set("minio", "news", "acme", 1024, "admin", Now);
+            store.Add(own);
+            await store.SaveAsync(Ct);
+        }
+        await using (var db = _database.For("acme"))
+        {
+            var own = await new StorageStore(db).PlacementSettingAsync(Ct);
+            own.ShouldNotBeNull();
+            (own.Connection, own.Bucket, own.Prefix, own.Quota).ShouldBe(("minio", "news", "acme/", 1024L));
+        }
+        await using (var db = _database.For("globex"))
+            (await new StorageStore(db).PlacementSettingAsync(Ct)).ShouldBeNull(); // another tenant's row is not seen
+    }
 }

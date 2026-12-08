@@ -51,6 +51,8 @@ public static class ServiceConfigs
         services.AddSingleton<IOfficeTickets, OfficeTickets>();
         services.AddScoped<WopiAccess>();
         services.AddScoped<WopiWrites>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Buckets.BucketAudit>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Buckets.IPlacementCensus, Buckets.PlacementCensus>();
 
         services.AddMediator(options =>
         {
