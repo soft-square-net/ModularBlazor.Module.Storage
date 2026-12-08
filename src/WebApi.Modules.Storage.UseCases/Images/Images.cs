@@ -154,9 +154,13 @@ public sealed class GetImageInfoHandler(ItemAccess access, ImageSources images, 
 {
     public async ValueTask<Result<ImageInfo>> Handle(GetImageInfoQuery query, CancellationToken ct)
     {
-        var reached = await access.ReachAsync(query.Id, StorageRights.ListFolder, ct);
+        var reached = await access.ReachToReadAsync(query.Id, StorageRights.ListFolder, ct);
         if (!reached.IsSuccess) return reached.As<ImageInfo>();
         var item = reached.Value.Item;
+        // Read only because the folder is public: what the anonymous image info shows (the current version, or one a hold pins).
+        if (reached.Value.ByPublicFolder && query.FileVersion is { } asked && asked != item.CurrentVersion
+            && !await PinnedVersions.ServableAsync(store, item, asked, ct))
+            return Result<ImageInfo>.Forbidden(StorageMessages.Denied);
         var source = await images.OpenAsync(item, ct, query.FileVersion);
         if (!source.IsSuccess) return source.As<ImageInfo>();
         string? path = null;
