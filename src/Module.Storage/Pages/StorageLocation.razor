@@ -1,0 +1,73 @@
+@page "/files/storage-location"
+
+@*
+  Where this tenant's files go (Storage admins): the connection, bucket and prefix of new files, the quota and what is
+  kept, and the tiers. Read only: a platform admin sets it on the Storage connections page.
+*@
+
+<PageHeader Title="@L["Storage location"]" />
+
+<div class="mud-container mud-container--maxwidth-false st-page st-admin">
+  @if (_error is not null)
+  {
+    <p class="st-error" role="alert">@_error</p>
+  }
+  else if (_placement is not { } p)
+  {
+    <p class="st-muted">@L["Loading…"]</p>
+  }
+  else
+  {
+    <dl class="st-admin__facts">
+      <dt>@L["Connection"]</dt><dd dir="ltr">@p.Connection <span class="st-muted">(@p.ConnectionKind)</span></dd>
+      @if (p.Bucket is not null) { <dt>@L["Bucket"]</dt><dd dir="ltr">@p.Bucket</dd> }
+      @if (!string.IsNullOrEmpty(p.Prefix)) { <dt>@L["Prefix"]</dt><dd dir="ltr">@p.Prefix</dd> }
+      <dt>@L["Used"]</dt>
+      <dd>
+        @if (p.Quota is { } quota)
+        {
+          var percent = quota == 0 ? 0 : Math.Min(100, (int)Math.Round(100d * (p.Used + p.Pending) / quota));
+          <span>@L["{0} of {1}", StorageAdmin.Size(p.Used), StorageAdmin.Size(quota)]</span>
+          <span class="st-admin__meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@percent" aria-label="@L["Used"]"><span style="inline-size: @(percent)%"></span></span>
+        }
+        else
+        {
+          @L["{0} (no limit)", StorageAdmin.Size(p.Used)]
+        }
+        @if (p.Pending > 0) { <span class="st-muted"> · @L["{0} uploading", StorageAdmin.Size(p.Pending)]</span> }
+      </dd>
+      <dt>@L["Tiers"]</dt><dd>@string.Join(L[", "].Value, p.Tiers.Select(t => L[t].Value))</dd>
+      <dt>@L["Set by"]</dt>
+      <dd>@(p.Own is { } own ? L["{0}, {1}", own.UpdatedBy, own.UpdatedAt.ToLocalTime().ToString("g")] : L["Host settings"])</dd>
+    </dl>
+    <p class="st-muted st-small">@L["A platform admin chooses where new files go. Files already written stay where they are."]</p>
+  }
+</div>
+
+@code {
+  [Inject] private IHttpClientFactory HttpClients { get; set; } = default!;
+  [Inject] private IStringLocalizerFactory Texts { get; set; } = default!;
+
+  private IStringLocalizer? _l;
+  private IStringLocalizer L => _l ??= Texts.Create(GetType());
+  private PlacementDto? _placement;
+  private string? _error;
+
+  protected override async Task OnInitializedAsync()
+  {
+    try
+    {
+      _placement = await StorageUi.Api(HttpClients).GetPlacementAsync();
+    }
+    catch (AccessTokenNotAvailableException ex)
+    {
+      ex.Redirect();
+    }
+    catch (Exception ex) when (ex is StorageApiException or HttpRequestException)
+    {
+      _error = ex is StorageApiException { StatusCode: 403 }
+        ? L["Only Storage admins see where the tenant's files are kept."]
+        : StorageUi.Describe(ex, L);
+    }
+  }
+}

@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate;
 using Microsoft.EntityFrameworkCore;
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
@@ -160,6 +161,9 @@ internal sealed class StorageStore(StorageDbContext db) : IStorageStore
 
     public async Task<IReadOnlyList<Blob>> BlobsToMoveAsync(int take, CancellationToken ct) =>
         await db.Blobs.Where(b => b.TargetTier != null && b.References > 0).OrderBy(b => b.CreatedAt).Take(take).ToListAsync(ct);
+
+    public Task<PlacementSetting?> PlacementSettingAsync(CancellationToken ct) =>
+        db.Set<PlacementSetting>().OrderBy(p => p.UpdatedAt).FirstOrDefaultAsync(ct);
 
     public void Add<T>(T entity) where T : class => db.Add(entity);
 

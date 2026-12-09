@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Storage.UseCases.Placement;
 using Microsoft.Extensions.Logging;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Images;
@@ -85,7 +86,7 @@ public sealed class VersionPruner(IStorageStore store, soft.square.net.WebApi.Co
     /// <returns>How many versions were removed.</returns>
     public async Task<int> PruneAsync(CancellationToken ct, int maxBatches = 1)
     {
-        var placement = options.Value.PlacementOf(tenant.Required.Id);
+        var placement = await store.PlacementAsync(options.Value, tenant.Required.Id, ct);
         if (!placement.PrunesVersions) return 0;
         var now = clock.GetUtcNow();
         var keep = placement.KeepVersions is > 0 and var n ? n : 0;

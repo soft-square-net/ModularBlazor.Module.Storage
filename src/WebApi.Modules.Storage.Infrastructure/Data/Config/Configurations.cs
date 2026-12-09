@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -230,5 +231,18 @@ public sealed class HoldConfiguration : IEntityTypeConfiguration<Hold>
         hold.Property(h => h.CreatedBy).HasMaxLength(Item.UserIdLength);
         hold.HasIndex(h => h.ItemId);
         hold.HasIndex(h => new { h.Owner, h.Reference });
+    }
+}
+
+public sealed class PlacementSettingConfiguration : IEntityTypeConfiguration<PlacementSetting>
+{
+    public void Configure(EntityTypeBuilder<PlacementSetting> placement)
+    {
+        placement.ToTable("placement_settings");
+        placement.Property(p => p.Id).ValueGeneratedNever();
+        placement.Property(p => p.Connection).HasMaxLength(PlacementSetting.ConnectionLength);
+        placement.Property(p => p.Bucket).HasMaxLength(PlacementSetting.BucketLength);
+        placement.Property(p => p.Prefix).HasMaxLength(PlacementSetting.PrefixLength);
+        placement.Property(p => p.UpdatedBy).HasMaxLength(PlacementSetting.UserIdLength);
     }
 }

@@ -36,6 +36,11 @@ public static class StorageEventTypes
     public const string Withdrawn = "file.withdrawn";
     /// <summary>A withdrawal ended; <see cref="StorageEvent.Detail"/> as for <see cref="Withdrawn"/>.</summary>
     public const string Reinstated = "file.reinstated";
+    /// <summary>
+    /// The tenant's own placement (where new files go) was set or removed by a platform admin. Not about an item:
+    /// <see cref="StorageEvent.ItemId"/> is empty; <see cref="StorageEvent.Detail"/> is "{old} -> {new}" (connection|bucket|prefix, quota).
+    /// </summary>
+    public const string PlacementChanged = "storage.placement-changed";
 }
 
 /// <summary>

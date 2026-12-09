@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Storage.UseCases.Placement;
 using System.Text;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
@@ -342,7 +343,7 @@ public sealed class WopiWrites(IStorageStore store, IBlobStores stores, IFileSca
     /// <summary>Whether the tenant's quota leaves room for <paramref name="length"/> more bytes.</summary>
     public async Task<Result> QuotaAsync(long length, CancellationToken ct)
     {
-        if (options.Value.PlacementOf(tenant.Required.Id).Limit is not { } quota) return Result.Success();
+        if ((await store.PlacementAsync(options.Value, tenant.Required.Id, ct)).Limit is not { } quota) return Result.Success();
         var usage = await store.UsageAsync(ct);
         // The quota is a hard stop for the editor too; WOPI has no "insufficient storage" answer of its own.
         return usage.Used + usage.Pending + length > quota ? Result.Error(StorageMessages.QuotaExceeded(quota)) : Result.Success();
@@ -351,7 +352,7 @@ public sealed class WopiWrites(IStorageStore store, IBlobStores stores, IFileSca
     public async Task<Written> WriteAsync(Stream data, long length, string contentType, DateTimeOffset now, CancellationToken ct)
     {
         var tenantId = tenant.Required.Id;
-        var location = BlobLocations.Of(options.Value.PlacementOf(tenantId));
+        var location = BlobLocations.Of(await store.PlacementAsync(options.Value, tenantId, ct));
         var key = Blob.NewKey(tenantId, now);
         await BlobWrites.PutAsync(stores.Get(location), key, contentType, data, length, ct);
         // With a scanner the new bytes wait for it, as an upload's do.

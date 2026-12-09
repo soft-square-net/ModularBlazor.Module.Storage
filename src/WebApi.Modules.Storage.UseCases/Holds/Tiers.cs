@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Storage.UseCases.Placement;
 using Microsoft.Extensions.Logging;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
@@ -17,13 +18,13 @@ public sealed record TiersDto(IReadOnlyList<StorageTier> Available);
 
 public sealed record GetTiersQuery : IQuery<Result<TiersDto>>;
 
-public sealed class GetTiersHandler(ITenantContext tenant, IOptions<StorageOptions> options) : IQueryHandler<GetTiersQuery, Result<TiersDto>>
+public sealed class GetTiersHandler(IStorageStore store, ITenantContext tenant, IOptions<StorageOptions> options) : IQueryHandler<GetTiersQuery, Result<TiersDto>>
 {
-    public ValueTask<Result<TiersDto>> Handle(GetTiersQuery query, CancellationToken ct)
+    public async ValueTask<Result<TiersDto>> Handle(GetTiersQuery query, CancellationToken ct)
     {
-        var placement = options.Value.PlacementOf(tenant.Required.Id);
+        var placement = await store.PlacementAsync(options.Value, tenant.Required.Id, ct);
         var tiers = Enum.GetValues<StorageTier>().Where(t => placement.LocationOf(t) is not null).ToList();
-        return ValueTask.FromResult(Result<TiersDto>.Success(new TiersDto(tiers)));
+        return Result<TiersDto>.Success(new TiersDto(tiers));
     }
 }
 
@@ -72,7 +73,7 @@ public sealed class SetTierHandler(IStorageStore store, StorageCaller caller, IT
     public async ValueTask<Result<BatchResult>> Handle(SetTierCommand command, CancellationToken ct)
     {
         if (!await caller.ManagesLifecycleAsync(ct)) return Result<BatchResult>.Forbidden(StorageMessages.Denied);
-        if (options.Value.PlacementOf(tenant.Required.Id).LocationOf(command.Tier) is null)
+        if ((await store.PlacementAsync(options.Value, tenant.Required.Id, ct)).LocationOf(command.Tier) is null)
             return Result<BatchResult>.Invalid(new ValidationError($"The {command.Tier} tier is not configured for this tenant."));
 
         var done = new List<ItemDto>();
@@ -109,7 +110,7 @@ public sealed class TierMover(IStorageStore store, IBlobStores stores, ITenantCo
     /// <returns>How many blobs moved.</returns>
     public async Task<int> MoveAsync(CancellationToken ct)
     {
-        var placement = options.Value.PlacementOf(tenant.Required.Id);
+        var placement = await store.PlacementAsync(options.Value, tenant.Required.Id, ct);
         var moved = 0;
         foreach (var blob in await store.BlobsToMoveAsync(Batch, ct))
         {

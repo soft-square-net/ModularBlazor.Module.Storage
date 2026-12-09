@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Storage.UseCases.Placement;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.Common;
@@ -36,7 +37,7 @@ public sealed class StartUploadHandler(IStorageStore store, ItemAccess access, S
 
         var settings = options.Value;
         var tenantId = tenant.Required.Id;
-        var placement = settings.PlacementOf(tenantId);
+        var placement = await store.PlacementAsync(settings, tenantId, ct);
         if (placement.Limit is { } quota)
         {
             // Files kept (every version, a blob shared by copies once) and uploads under way count.

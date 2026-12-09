@@ -1,6 +1,7 @@
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.OfficeAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
@@ -146,6 +147,9 @@ public interface IStorageStore
 
     /// <summary>Up to <paramref name="take"/> blobs waiting to move to another tier, oldest first.</summary>
     Task<IReadOnlyList<Blob>> BlobsToMoveAsync(int take, CancellationToken ct);
+
+    /// <summary>The tenant's own placement (set by a platform admin), tracked; null when it has none.</summary>
+    Task<PlacementSetting?> PlacementSettingAsync(CancellationToken ct);
 
     void Add<T>(T entity) where T : class;
 

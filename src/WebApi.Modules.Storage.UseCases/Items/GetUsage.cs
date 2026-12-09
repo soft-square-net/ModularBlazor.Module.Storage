@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Storage.UseCases.Placement;
 using soft.square.net.WebApi.Contracts.Tenancy;
 
 namespace soft.square.net.WebApi.Modules.Storage.UseCases.Items;
@@ -13,6 +14,6 @@ public sealed class GetUsageHandler(IStorageStore store, ITenantContext tenant, 
     public async ValueTask<Result<StorageUsage>> Handle(GetUsageQuery query, CancellationToken ct)
     {
         var (used, pending) = await store.UsageAsync(ct);
-        return new StorageUsage(used, pending, options.Value.PlacementOf(tenant.Required.Id).Limit);
+        return new StorageUsage(used, pending, (await store.PlacementAsync(options.Value, tenant.Required.Id, ct)).Limit);
     }
 }

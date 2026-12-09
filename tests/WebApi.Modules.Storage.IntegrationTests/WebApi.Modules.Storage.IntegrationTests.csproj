@@ -5,6 +5,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.14" />
+    <!-- MinIO in Docker for the bucket admin's S3 calls (BucketAdminTests). -->
+    <PackageReference Include="Testcontainers.Minio" Version="4.15.0" />
     <!-- The host-shared data layer (EF Core, the platform repositories), which the module compiles against only. -->
     <PackageReference Include="soft.square.net.WebApi.Data" Version="$(ModularBlazorPlatformVersion)" />
   </ItemGroup>

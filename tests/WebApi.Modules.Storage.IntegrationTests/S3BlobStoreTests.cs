@@ -5,25 +5,26 @@ using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
 namespace soft.square.net.WebApi.Modules.Storage.IntegrationTests;
 
 /// <summary>
-/// The S3 store against a real server, when one is given (skipped otherwise): STORAGE_TEST_S3_URL (MinIO:
-/// http://localhost:9000), STORAGE_TEST_S3_ACCESS_KEY and STORAGE_TEST_S3_SECRET_KEY. Uses the bucket "storage-tests".
+/// The S3 store against a real server (<see cref="MinioServer"/>: MinIO in Docker, or STORAGE_TEST_S3_URL and its keys).
+/// Uses the bucket "storage-tests".
 /// </summary>
-public sealed class S3BlobStoreTests : IDisposable
+public sealed class S3BlobStoreTests : IClassFixture<MinioServer>, IDisposable
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private static readonly string? Url = Environment.GetEnvironmentVariable("STORAGE_TEST_S3_URL");
+    private readonly MinioServer _minio;
     private readonly BlobStores? _stores;
     private readonly IBlobStore? _store;
 
-    public S3BlobStoreTests()
+    public S3BlobStoreTests(MinioServer minio)
     {
-        if (string.IsNullOrWhiteSpace(Url)) return;
+        _minio = minio;
+        if (minio.Url is null) return;
         var connections = new BlobConnectionsOptions();
         connections.Connections["test"] = new BlobConnectionOptions
         {
-            ServiceUrl = Url,
-            AccessKey = Environment.GetEnvironmentVariable("STORAGE_TEST_S3_ACCESS_KEY"),
-            SecretKey = Environment.GetEnvironmentVariable("STORAGE_TEST_S3_SECRET_KEY"),
+            ServiceUrl = minio.Url,
+            AccessKey = minio.AccessKey,
+            SecretKey = minio.SecretKey,
             ForcePathStyle = true,
             CreateBucket = true
         };
@@ -37,9 +38,9 @@ public sealed class S3BlobStoreTests : IDisposable
 
     private static string NewKey() => $"t/acme/2026/11/{Guid.NewGuid():N}";
 
-    private static void RequireServer()
+    private void RequireServer()
     {
-        if (string.IsNullOrWhiteSpace(Url)) Assert.Skip("No S3 server: set STORAGE_TEST_S3_URL (and the keys) to run.");
+        _minio.Require();
     }
 
     [Fact]
