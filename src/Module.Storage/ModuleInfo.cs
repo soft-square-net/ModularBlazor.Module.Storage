@@ -12,5 +12,7 @@ using soft.square.net.ModularBlazor.Abstractions;
 // The admin pages, in the menu only for who may use them (the API checks for itself).
 [assembly: MenuLink("storage-admin", "Storage connections", "files/storage-admin", Icon = "server", Order = 46,
     Permissions = new[] { "platform.modules.manage" })]
+[assembly: MenuLink("storage-connections", "My storage connections", "files/storage-connections", Icon = "server", Order = 48,
+    Permissions = new[] { "storage.connections" })]
 [assembly: MenuLink("storage-location", "Storage location", "files/storage-location", Icon = "folder", Order = 47,
     Permissions = new[] { "storage.admin" })]
