@@ -37,6 +37,24 @@
     </div>
   }
   <div class="st-explorer" @ref="_host" hidden="@(_error is not null)"></div>
+  @if (_quota is { Bars.Count: > 0 } quota && _error is null)
+  {
+    <div class="st-quota" role="status" aria-label="@L["Storage quota"]">
+      @foreach (var bar in quota.Bars)
+      {
+        <span class="st-quota__bar" title="@bar.Name">
+          <span class="st-quota__name">@bar.Name</span>
+          @if (bar.Limit is { } limit && limit > 0)
+          {
+            <progress class="st-quota-bar st-quota-bar--@QuotaFormat.Tone(bar.Level)" max="@limit" value="@Math.Min(limit, bar.Used + bar.Pending)" aria-label="@bar.Name"></progress>
+          }
+          <span class="st-muted">@BarText(bar)</span>
+        </span>
+      }
+      @if (!quota.Enforcing) { <span class="st-muted">@L["Limits are not enforced yet."]</span> }
+      @if (quota.CanManage) { <button type="button" class="st-btn" @onclick="StartBindAsync">@L["Charge this folder to a unit…"]</button> }
+    </div>
+  }
 </div>
 
 @if (_versionsOf is { } file)
@@ -230,5 +248,24 @@
       <button type="button" class="st-btn st-btn--danger" @onclick="() => Answer(true)">@confirm.Action</button>
       <button type="button" class="st-btn" @onclick="() => Answer(false)" autofocus>@L["Cancel"]</button>
     </div>
+  </div>
+}
+
+@if (_binding)
+{
+  <div class="st-scrim" @onclick="() => _binding = false"></div>
+  <div class="st-modal" role="dialog" aria-modal="true" aria-label="@L["Charge this folder to a unit"]">
+    <h2 class="mud-typography mud-typography-h6">@L["Charge this folder to a unit"]</h2>
+    <p class="st-muted">@L["The files below it count against the unit's quota, and what they already cost moves to it."]</p>
+    <label>@L["Unit"]
+      <select class="st-input" @bind="_bindUnit">
+        <option value="">@L["(none: the folder's owner's unit)"]</option>
+        @foreach (var u in _bindUnits) { <option value="@u.UnitId">@u.Name</option> }
+      </select>
+    </label>
+    <button type="button" class="st-btn st-btn--primary" disabled="@_bindBusy" @onclick="() => BindAsync(false)">@L["Save"]</button>
+    <button type="button" class="st-btn" disabled="@_bindBusy" @onclick="() => BindAsync(true)">@L["Stop charging to a unit"]</button>
+    <button type="button" class="st-btn" @onclick="() => _binding = false">@L["Cancel"]</button>
+    @if (_bindError is not null) { <p class="st-error" role="alert">@_bindError</p> }
   </div>
 }

@@ -43,6 +43,12 @@ public static class ServiceConfigs
         services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Holds.TierMover>();
         services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Placement.RelocationMover>();
         services.AddScoped<VersionPruner>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Quotas.QuotaLedger>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Quotas.QuotaUnits>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Quotas.QuotaGate>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Quotas.QuotaReconciler>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Quotas.QuotaAccess>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Quotas.SyncQuotaUnitsHandler>();
         services.AddScoped<IDomainEventHandler<ItemEvent>, ItemEventWriter>();
         services.AddHostedService<StorageSweeper>();
         services.AddSingleton<StorageWork>();

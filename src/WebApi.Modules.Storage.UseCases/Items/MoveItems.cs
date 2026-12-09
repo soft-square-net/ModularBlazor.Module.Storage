@@ -10,7 +10,8 @@ namespace soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 /// </summary>
 public sealed record MoveItemsCommand(IReadOnlyList<Guid> Ids, Guid TargetFolderId) : ICommand<Result<BatchResult>>;
 
-public sealed class MoveItemsHandler(IStorageStore store, ItemAccess access, StorageCaller caller) : ICommandHandler<MoveItemsCommand, Result<BatchResult>>
+public sealed class MoveItemsHandler(IStorageStore store, ItemAccess access, StorageCaller caller, Quotas.QuotaGate? quota = null)
+    : ICommandHandler<MoveItemsCommand, Result<BatchResult>>
 {
     public async ValueTask<Result<BatchResult>> Handle(MoveItemsCommand command, CancellationToken ct)
     {
@@ -35,6 +36,12 @@ public sealed class MoveItemsHandler(IStorageStore store, ItemAccess access, Sto
             {
                 failed.Add(new BatchFailure(id, StorageMessages.NameTaken(item.Name)));
                 continue;
+            }
+            // Into another unit's folder, what it costs moves to that unit (refused when it has no room; a Storage admin may force it).
+            if (quota is not null)
+            {
+                var moved = await quota.MoveAsync(item, reached.Value.Chain, target.Value.Chain, await caller.IsAdminAsync(ct), ct);
+                if (!moved.IsSuccess) { failed.Add(new BatchFailure(id, string.Join(" ", moved.Errors))); continue; }
             }
             try
             {

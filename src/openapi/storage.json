@@ -1399,6 +1399,79 @@
         }
       }
     },
+    "/api/storage/quotas/status": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The caller's quota bars for a folder: their own, the folder's unit and the units above it, the tenant's.",
+        "operationId": "Storage_GetQuotaStatus",
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/items/{id}/unit": {
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Binds a folder to an organization unit (null: unbinds it): the files below are charged to the unit's quota, and what they cost moves to it.",
+        "operationId": "Storage_BindFolderUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindUnitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/groups/{id}": {
       "put": {
         "tags": [
@@ -1487,6 +1560,169 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SweepResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/quotas/enforcing": {
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Turns the refusal of writes past a unit's or user's limit on or off for the tenant (on only after a corrected reconcile run).",
+        "operationId": "Storage_SetQuotaEnforcing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnforcingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaTreeDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/quotas": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The quota tree: tenant, units and users the caller manages, with use, limits, what is given to the children and what is left; the units that have no node yet.",
+        "operationId": "Storage_GetQuotaTree",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaTreeDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Sets the limits of a unit or a user (making its node): limit, Allocated or Cap, borrowing, default user limit, warning levels. Allocated limits add up to at most the parent's.",
+        "operationId": "Storage_SetQuota",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetQuotaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaNodeDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Removes a unit's or user's quota node (its children move up to its parent).",
+        "operationId": "Storage_RemoveQuota",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contextUnitId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/storage/admin/quotas/reconcile": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Recounts the usage counters from the files and open uploads. Report only unless correct=true.",
+        "operationId": "Storage_ReconcileQuotas",
+        "parameters": [
+          {
+            "name": "correct",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaRunDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/quotas/sync": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Reads the organization's unit tree again: moved units carry their quota node and use, removed units hand theirs back to the parent.",
+        "operationId": "Storage_SyncQuotaUnits",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32"
                 }
               }
             }
@@ -3555,6 +3791,25 @@
           }
         }
       },
+      "BindUnitRequest": {
+        "required": [
+          "unitId",
+          "force"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "force": {
+            "type": "boolean"
+          }
+        }
+      },
       "BucketAccess": {
         "enum": [
           "Private",
@@ -4211,6 +4466,20 @@
           },
           "canUseStorage": {
             "type": "boolean"
+          }
+        }
+      },
+      "EnforcingRequest": {
+        "required": [
+          "enforce"
+        ],
+        "type": "object",
+        "properties": {
+          "enforce": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -5395,6 +5664,352 @@
           }
         }
       },
+      "QuotaBar": {
+        "required": [
+          "scope",
+          "name",
+          "kind",
+          "used",
+          "pending",
+          "limit",
+          "remaining",
+          "level"
+        ],
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/QuotaKind"
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "limit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "remaining": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "QuotaKind": {
+        "enum": [
+          "Tenant",
+          "Unit",
+          "User"
+        ],
+        "type": "string"
+      },
+      "QuotaMode": {
+        "enum": [
+          "Allocated",
+          "Cap"
+        ],
+        "type": "string"
+      },
+      "QuotaNodeDto": {
+        "required": [
+          "scope",
+          "kind",
+          "name",
+          "unitId",
+          "unitPath",
+          "parentScope",
+          "limit",
+          "mode",
+          "mayBorrow",
+          "defaultUserLimit",
+          "warnAt",
+          "overAllocated",
+          "used",
+          "pending",
+          "files",
+          "allocated",
+          "pool",
+          "level",
+          "canManage",
+          "exists"
+        ],
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/QuotaKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "unitPath": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "parentScope": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "limit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/QuotaMode"
+          },
+          "mayBorrow": {
+            "type": "boolean"
+          },
+          "defaultUserLimit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "warnAt": {
+            "type": "string"
+          },
+          "overAllocated": {
+            "type": "boolean"
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "allocated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pool": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "exists": {
+            "type": "boolean"
+          }
+        }
+      },
+      "QuotaRunDto": {
+        "required": [
+          "at",
+          "by",
+          "corrected",
+          "versions",
+          "bytes",
+          "drifted",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string"
+          },
+          "corrected": {
+            "type": "boolean"
+          },
+          "versions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "drifted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "QuotaStatus": {
+        "required": [
+          "bars",
+          "unitId",
+          "enforcing",
+          "canManage"
+        ],
+        "type": "object",
+        "properties": {
+          "bars": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuotaBar"
+            }
+          },
+          "unitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "enforcing": {
+            "type": "boolean"
+          },
+          "canManage": {
+            "type": "boolean"
+          }
+        }
+      },
+      "QuotaTreeDto": {
+        "required": [
+          "nodes",
+          "freeUnits",
+          "enforcing",
+          "canEnforce",
+          "tenantLimit",
+          "lastRun",
+          "lastCorrected",
+          "isAdmin",
+          "hasOrganization"
+        ],
+        "type": "object",
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuotaNodeDto"
+            }
+          },
+          "freeUnits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuotaUnitDto"
+            }
+          },
+          "enforcing": {
+            "type": "boolean"
+          },
+          "canEnforce": {
+            "type": "boolean"
+          },
+          "tenantLimit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "lastRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuotaRunDto"
+              }
+            ]
+          },
+          "lastCorrected": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuotaRunDto"
+              }
+            ]
+          },
+          "isAdmin": {
+            "type": "boolean"
+          },
+          "hasOrganization": {
+            "type": "boolean"
+          }
+        }
+      },
+      "QuotaUnitDto": {
+        "required": [
+          "id",
+          "parentId",
+          "path",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "ReinstateRequest": {
         "required": [
           "version"
@@ -5678,6 +6293,63 @@
         "properties": {
           "public": {
             "type": "boolean"
+          }
+        }
+      },
+      "SetQuotaRequest": {
+        "required": [
+          "scope",
+          "limit",
+          "mode",
+          "mayBorrow",
+          "defaultUserLimit",
+          "warnAt",
+          "contextUnitId"
+        ],
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "limit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuotaMode"
+              }
+            ]
+          },
+          "mayBorrow": {
+            "type": "boolean"
+          },
+          "defaultUserLimit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "warnAt": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contextUnitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

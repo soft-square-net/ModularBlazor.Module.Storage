@@ -1,0 +1,151 @@
+@page "/files/storage-quotas"
+
+@*
+  The quotas tree (storage.quota.manage): the tenant at the top, the units of the organization below it (the ones the
+  caller manages), people as overrides. Limits are typed in MB or GB. A unit's Allocated limits add up to at most its
+  parent's; Cap only limits it. Enforcement is switched on by a Storage admin after a corrected recount.
+*@
+
+<PageHeader Title="@L["Storage quotas"]" />
+
+<div class="mud-container mud-container--maxwidth-false st-page st-admin">
+  @if (_error is not null) { <p class="st-error" role="alert">@_error</p> }
+  @if (_status is not null) { <p class="st-muted" role="status">@_status</p> }
+
+  @if (_tree is null && _error is null)
+  {
+    <p class="st-muted">@L["Loading…"]</p>
+  }
+  else if (_tree is not null)
+  {
+    <p class="st-banner" role="note">
+      <span>
+        @(_tree.Enforcing ? L["Limits are enforced: a write past a limit is refused."] : L["Limits are not enforced yet: use is counted and shown, nothing is refused."])
+        @if (_tree.TenantLimit is { } tenantLimit) { <text> @L["The tenant's quota is {0}.", QuotaFormat.Size(tenantLimit)]</text> }
+      </span>
+      @if (_tree.CanEnforce)
+      {
+        <button type="button" class="st-btn" disabled="@_busy" @onclick="() => SetEnforcingAsync(!_tree.Enforcing)">
+          @(_tree.Enforcing ? L["Stop enforcing"] : L["Enforce limits"])
+        </button>
+      }
+    </p>
+
+    <div class="st-scroll">
+      <table class="st-versions st-admin__table">
+        <thead>
+          <tr><th>@L["Name"]</th><th>@L["Limit"]</th><th>@L["Used"]</th><th>@L["Given to children"]</th><th>@L["Pool"]</th><th>@L["Mode"]</th><th>@L["Warn at (%)"]</th><th></th></tr>
+        </thead>
+        <tbody>
+          @foreach (var n in Rows())
+          {
+            <tr class="@(n.OverAllocated ? "st-quota--over" : null)">
+              <td style="padding-inline-start:@(Depth(n) * 16)px">
+                @n.Name
+                @if (n.OverAllocated) { <span class="st-chip st-chip--warn" title="@L["Its children's limits add up to more than it has."]">@L["Over-allocated"]</span> }
+              </td>
+              <td>@(n.Limit is { } l ? QuotaFormat.Size(l) : L["No limit"])</td>
+              <td>
+                @QuotaFormat.Size(n.Used + n.Pending)
+                @if (n.Limit is { } lim && lim > 0)
+                {
+                  <progress class="st-quota-bar st-quota-bar--@QuotaFormat.Tone(n.Level)" max="@lim" value="@Math.Min(lim, n.Used + n.Pending)" aria-label="@n.Name"></progress>
+                  <span class="st-muted">@(100 * (n.Used + n.Pending) / lim)%</span>
+                }
+              </td>
+              <td>@(n.Limit is null ? "—" : QuotaFormat.Size(n.Allocated))</td>
+              <td>@(n.Pool is { } p ? QuotaFormat.Size(p) : "—")</td>
+              <td>@(n.Limit is null ? "—" : n.Mode == QuotaMode.Cap ? L["Cap"] : L["Allocated"])@(n.MayBorrow ? " · " + L["may borrow"] : "")</td>
+              <td>@n.WarnAt</td>
+              <td>
+                @if (n.CanManage && n.Kind != QuotaKind.Tenant)
+                {
+                  <button type="button" class="st-btn" disabled="@_busy" @onclick="() => StartEdit(n)">@L["Edit"]</button>
+                  @if (n.Exists)
+                  {
+                    <button type="button" class="st-btn" disabled="@_busy" @onclick="() => RemoveAsync(n)">@L["Remove"]</button>
+                  }
+                  @if (n.Kind == QuotaKind.Unit && n.Limit is not null)
+                  {
+                    <button type="button" class="st-btn" disabled="@_busy" @onclick="() => StartDivide(n)">@L["Divide…"]</button>
+                  }
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (!_tree.HasOrganization)
+    {
+      <p class="st-muted">@L["The organization's unit tree is not connected: only the tenant and people appear here."]</p>
+    }
+
+    <div class="st-toolbar">
+      <button type="button" class="st-btn" disabled="@_busy" @onclick="() => StartEdit(null)">@L["Set a person's limit"]</button>
+      <button type="button" class="st-btn" disabled="@_busy" @onclick="SyncAsync">@L["Read the unit tree again"]</button>
+      <button type="button" class="st-btn" disabled="@_busy" @onclick="() => ReconcileAsync(false)">@L["Recount (report)"]</button>
+      @if (_tree.IsAdmin)
+      {
+        <button type="button" class="st-btn" disabled="@_busy" @onclick="() => ReconcileAsync(true)">@L["Recount and correct"]</button>
+      }
+    </div>
+
+    <h2>@L["Last recount"]</h2>
+    @if (_tree.LastRun is { } run)
+    {
+      <p>
+        @L["{0} by {1}: {2} versions, {3}; {4} counters differ.", run.At.ToLocalTime().ToString("g"), run.By, run.Versions, QuotaFormat.Size(run.Bytes), run.Drifted]
+        @(run.Corrected ? L["Corrected."] : L["Report only: nothing was changed."])
+      </p>
+      @if (run.Detail.Count > 0) { <ul class="st-muted">@foreach (var d in run.Detail) { <li>@d</li> }</ul> }
+    }
+    else
+    {
+      <p class="st-muted">@L["No recount has run yet. Run one and correct it before turning enforcement on."]</p>
+    }
+  }
+
+  @if (_editing is not null)
+  {
+    <div class="st-dialog" role="dialog" aria-label="@L["Quota"]">
+      @if (_editing.Scope.Length == 0)
+      {
+        <label>@L["User id"] <input class="st-input" @bind="_userId" /></label>
+      }
+      else { <p>@_editing.Name</p> }
+      <label>@L["Limit"] <input class="st-input" type="number" min="0" step="any" @bind="_amount" />
+        <select class="st-input" @bind="_unit"><option value="MB">MB</option><option value="GB">GB</option></select>
+        <span class="st-muted">@L["Empty: no limit."]</span>
+      </label>
+      @if (_editing.Kind != QuotaKind.User)
+      {
+        <label>@L["Mode"]
+          <select class="st-input" @bind="_mode">
+            <option value="@QuotaMode.Allocated">@L["Allocated: its children's limits add up to at most this"]</option>
+            <option value="@QuotaMode.Cap">@L["Cap: only a ceiling, children may overbook"]</option>
+          </select>
+        </label>
+        <label><input type="checkbox" @bind="_borrow" /> @L["May borrow from its parent's pool"]</label>
+        <label>@L["Default limit of each person in it"] <input class="st-input" type="number" min="0" step="any" @bind="_userAmount" /> @L["GB"]</label>
+      }
+      <label>@L["Warn at (%)"] <input class="st-input" placeholder="80,95" @bind="_warn" /></label>
+      <button type="button" class="st-btn st-btn--primary" disabled="@_busy" @onclick="SaveAsync">@L["Save"]</button>
+      <button type="button" class="st-btn" @onclick="() => _editing = null">@L["Cancel"]</button>
+      @if (_dialogError is not null) { <p class="st-error" role="alert">@_dialogError</p> }
+    </div>
+  }
+
+  @if (_dividing is not null)
+  {
+    <div class="st-dialog" role="dialog" aria-label="@L["Divide"]">
+      <p>@L["Divide the {0} of \"{1}\" equally among its units, keeping what it needs for itself:", QuotaFormat.Size(_dividing.Limit ?? 0), _dividing.Name]</p>
+      <label>@L["Keep for itself (%)"] <input class="st-input" type="number" min="0" max="100" @bind="_keepPercent" /></label>
+      <p class="st-muted">@L["{0} units, {1} each.", Children(_dividing).Count, QuotaFormat.Size(Share())]</p>
+      <button type="button" class="st-btn st-btn--primary" disabled="@_busy || Children(_dividing).Count == 0" @onclick="DivideAsync">@L["Divide"]</button>
+      <button type="button" class="st-btn" @onclick="() => _dividing = null">@L["Cancel"]</button>
+      @if (_dialogError is not null) { <p class="st-error" role="alert">@_dialogError</p> }
+    </div>
+  }
+</div>

@@ -132,7 +132,7 @@ internal static class RecycleBinEntry
 /// any more is deleted from its store, then forgotten. A blob whose bytes cannot be deleted (the store is down) stays
 /// unused and the next sweep tries again.
 /// </summary>
-public sealed class Purger(IStorageStore store, IBlobStores stores, TimeProvider clock, ILoggerFactory loggers)
+public sealed class Purger(IStorageStore store, IBlobStores stores, TimeProvider clock, ILoggerFactory loggers, Quotas.QuotaGate? quota = null)
 {
     public const int Batch = 200;
 
@@ -151,6 +151,8 @@ public sealed class Purger(IStorageStore store, IBlobStores stores, TimeProvider
         }
         var items = item.IsFolder ? [item, .. await store.SubtreeAsync(item, ct)] : new List<Item> { item };
         item.Purged(items.Count, by, clock.GetUtcNow());
+        // Counted before the rows go: each version's bytes return to the unit and the person that were charged for it.
+        if (quota is not null) await quota.GiveBackPurgedAsync(item, items, ct);
         var keys = items.Where(i => !i.IsFolder).SelectMany(i => i.Versions).Select(v => v.BlobKey).ToList();
         var blobs = (await store.BlobsAsync(keys.Distinct().ToArray(), ct)).ToDictionary(b => b.Id);
         foreach (var key in keys)

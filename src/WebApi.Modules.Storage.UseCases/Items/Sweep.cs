@@ -2,6 +2,7 @@ using soft.square.net.WebApi.Modules.Storage.UseCases.Placement;
 using Microsoft.Extensions.Logging;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Images;
+using soft.square.net.WebApi.Modules.Storage.UseCases.Quotas;
 
 namespace soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 
@@ -22,7 +23,8 @@ public sealed record SweepResult(int ItemsPurged, int BlobsDeleted, long BytesFr
 public sealed record SweepCommand : ICommand<Result<SweepResult>>;
 
 public sealed class SweepHandler(IStorageStore store, IBlobStores stores, Purger purger, RenditionSweeper renditions, TimeProvider clock, IOptions<StorageOptions> options,
-    ILoggerFactory loggers, VersionPruner? pruner = null) : ICommandHandler<SweepCommand, Result<SweepResult>>
+    ILoggerFactory loggers, VersionPruner? pruner = null, QuotaGate? quota = null, QuotaReconciler? reconciler = null, IQuotaStore? quotas = null)
+    : ICommandHandler<SweepCommand, Result<SweepResult>>
 {
     private const int MaxBatches = 10;
     private readonly ILogger _log = loggers.CreateLogger("soft.square.net.WebApi.Modules.Storage.UseCases.Sweep");
@@ -48,7 +50,8 @@ public sealed class SweepHandler(IStorageStore store, IBlobStores stores, Purger
         }
 
         var uploads = 0;
-        foreach (var upload in await store.ExpiredUploadsAsync(now, Purger.Batch, ct))
+        var expiredUploads = await store.ExpiredUploadsAsync(now, Purger.Batch, ct);
+        foreach (var upload in expiredUploads)
         {
             try
             {
@@ -61,11 +64,22 @@ public sealed class SweepHandler(IStorageStore store, IBlobStores stores, Purger
             store.Remove(upload);
             uploads++;
         }
-        if (uploads > 0) await store.SaveAsync(ct);
+        if (uploads > 0)
+        {
+            await store.SaveAsync(ct);
+            if (quota is not null)
+                foreach (var upload in expiredUploads) await quota.ReleaseUploadAsync(upload.UnitId, upload.CreatedBy, upload.Size, ct);
+        }
 
         var pruned = pruner is null ? 0 : await pruner.PruneAsync(ct, MaxBatches);
         var (blobs, bytes) = await purger.DeleteUnusedBlobsAsync(ct, MaxBatches);
         var renditionsDeleted = await renditions.SweepAsync(ct, MaxBatches);
+        // The counters are recounted now and then, report only (an admin corrects them; see QuotaSettings.AutoCorrect). Not with an
+        // org tree: a background run has no caller to read it for, and without it units and primary units are unknown.
+        if (reconciler is not null && quotas is not null && options.Value.Quotas.ReconcileInterval > TimeSpan.Zero
+            && string.IsNullOrWhiteSpace(options.Value.Quotas.OrganizationApiBaseUrl)
+            && (await quotas.LatestRunAsync(false, ct) is not { } last || now - last.At >= options.Value.Quotas.ReconcileInterval))
+            await reconciler.RunAsync(options.Value.Quotas.AutoCorrect, "system", ct);
         var events = options.Value.EventRetentionDays > 0
             ? await store.DeleteEventsBeforeAsync(now.AddDays(-options.Value.EventRetentionDays), ct)
             : 0;
@@ -79,7 +93,7 @@ public sealed class SweepHandler(IStorageStore store, IBlobStores stores, Purger
 /// one on hold (see <see cref="Item.PruneVersions"/>). Their blobs lose a reference; the sweep then deletes unused bytes.
 /// </summary>
 public sealed class VersionPruner(IStorageStore store, soft.square.net.WebApi.Contracts.Tenancy.ITenantContext tenant, TimeProvider clock,
-    IOptions<StorageOptions> options)
+    IOptions<StorageOptions> options, QuotaGate? quota = null)
 {
     public const int Batch = 100;
 
@@ -105,6 +119,7 @@ public sealed class VersionPruner(IStorageStore store, soft.square.net.WebApi.Co
                 var gone = file.PruneVersions(keep, replacedBefore, number => held.Any(h => h.Keeps(number)), now);
                 released.AddRange(gone.Select(v => v.BlobKey));
                 removed += gone.Count;
+                if (quota is not null && gone.Count > 0) await quota.GiveBackVersionsAsync(file, gone, ct);
             }
             var blobs = (await store.BlobsAsync(released.Distinct().ToArray(), ct)).ToDictionary(b => b.Id);
             foreach (var key in released)

@@ -18,6 +18,8 @@
   <PropertyGroup>
     <ArdalisResultVersion>10.1.0</ArdalisResultVersion>
     <MediatorVersion>3.0.2</MediatorVersion>
+    <!-- Organization's unit directory (IUnitDirectory, HttpUnitDirectory): the quota tree's unit tree. -->
+    <OrganizationPackagesVersion>1.0.0-preview.2</OrganizationPackagesVersion>
     <AwsSdkS3Version>4.0.104.11</AwsSdkS3Version>
     <!-- AssumeRole connections (AssumeRoleAWSCredentials loads it). -->
     <AwsSdkSecurityTokenVersion>4.0.101.11</AwsSdkSecurityTokenVersion>

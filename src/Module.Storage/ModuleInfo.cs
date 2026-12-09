@@ -16,3 +16,5 @@ using soft.square.net.ModularBlazor.Abstractions;
     Permissions = new[] { "storage.connections" })]
 [assembly: MenuLink("storage-location", "Storage location", "files/storage-location", Icon = "folder", Order = 47,
     Permissions = new[] { "storage.admin" })]
+[assembly: MenuLink("storage-quotas", "Storage quotas", "files/storage-quotas", Icon = "folder", Order = 49,
+    Permissions = new[] { "storage.quota.manage", "storage.admin" })]

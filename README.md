@@ -494,6 +494,43 @@ Creating buckets and their settings needs more (`s3:CreateBucket`, `s3:PutBucket
 `s3:PutBucketVersioning`, `s3:PutBucketObjectLockConfiguration`, `s3:PutBucketTagging`): give those to a one-time admin key, not to
 the connection.
 
+### Quotas tree (`storage.quota.manage`)
+
+A tenant's quota is divided down the organization: **tenant > unit > sub-unit > user**. Every write (an upload, a copy, a restored
+version, an editor's save) is charged to the whole chain at once, and refused when any node on it has no room.
+
+- **What is charged.** The logical size of every version of every file, recycle bin included until it is purged (a copy counts again).
+  A file is charged to the unit its folder is bound to (`PUT /items/{id}/unit`; the nearest bound folder up the tree wins). Homes go to the
+  owner's primary unit. The person who wrote is charged too, whatever the folder.
+- **Allocated or Cap.** A unit's limit is `Allocated` by default: its children's limits add up to at most its own, each child's share is
+  guaranteed, and what is left is the unit's *pool* (also used by files charged to the unit itself). A child may be allowed to *borrow*
+  from its parent's pool. `Cap` is only a ceiling and may be overbooked. A person's limit is their own, else the nearest *default user limit* up the tree.
+- **Counters** (`usage_counters`) are changed only by atomic SQL updates (`Pending += n WHERE Used + Pending + n <= limit`), so
+  parallel uploads cannot pass a limit. The allocation rules above are checked from a snapshot, so a tiny overshoot is possible under
+  heavy concurrency; the recount below and the over-quota alert catch it.
+- **Report first, then enforce.** Counters are always kept, but limits below the tenant are refused only while enforcement is on (the
+  tenant's switch, else `Storage:Quotas:Enforce`). `POST /admin/quotas/reconcile` recounts from the files and open uploads and compares
+  (report only; `?correct=true` fixes the counters). A Storage admin can turn enforcement on (`PUT /admin/quotas/enforcing`) only after a corrected run.
+  The sweeper also reports (it corrects only with `AutoCorrect`) every `Storage:Quotas:ReconcileInterval`, when no `OrganizationApiBaseUrl` is set
+  (a background run has no caller token to read the unit tree with).
+- **Who may manage.** `storage.quota.manage` granted on a unit covers its subtree; Storage admins manage everything.
+- **Events** (integration events, once per level): `storage.quota-warning.v1` (80% and 95% by default, per node `WarnAt`) and `storage.quota-exceeded.v1`.
+- **The organization's unit tree** is read through a small local port, `IUnitTree` (units with their paths, a person's primary unit). Its
+  adapter calls Organization's local API with the caller's token, using `Organization.Contracts` 1.0.0-preview.2 (`Directory.Build.props`,
+  `OrganizationPackagesVersion`). Without `Storage:Quotas:OrganizationApiBaseUrl` (or when Organization is down) the tree is empty: only the
+  tenant and people have quotas. `POST /admin/quotas/sync` (the Quotas page's "Read the unit tree again") carries moved units' nodes and use
+  to their new parents and hands a removed unit's folders and children to the unit above.
+
+| Key | What it is |
+| --- | --- |
+| `Storage:Quotas:Enforce` | Default for tenants that did not choose (default off) |
+| `Storage:Quotas:ReconcileInterval` | How often the sweeper recounts a tenant (report only; default `1.00:00:00`, `00:00:00` never) |
+| `Storage:Quotas:AutoCorrect` | The sweeper's recount corrects drift too (default off) |
+| `Storage:Quotas:OrganizationApiBaseUrl` | The gateway address of Organization's local API (empty: no unit tree) |
+| `Storage:Quotas:UnitCache` | How long the unit tree is cached (default `00:05:00`) |
+
+The Files page shows the bars of the listed folder under the explorer; **Storage quotas** (menu) is the admin page.
+
 ### Download links behind a gateway
 
 On the local disk the module signs its own download links. Those handed out in JSON (`GET /items/{id}/link`, a share
