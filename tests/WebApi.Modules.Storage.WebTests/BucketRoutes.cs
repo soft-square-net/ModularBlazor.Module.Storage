@@ -51,7 +51,7 @@ public sealed class BucketRoutes : IAsyncDisposable
         var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().ToList();
 
         var admin = endpoints.Where(e => e.RoutePattern.RawText!.StartsWith("/admin/")).ToList();
-        admin.Count.ShouldBe(16);
+        admin.Count.ShouldBe(25); // 16 bucket routes + 9 per-tenant connection routes
         foreach (var endpoint in admin)
         {
             AnyOf(endpoint).ShouldBe([PlatformPermissions.ModulesManage], endpoint.RoutePattern.RawText);
@@ -62,6 +62,45 @@ public sealed class BucketRoutes : IAsyncDisposable
         AnyOf(placement).ShouldBe([StoragePermissions.Admin, PlatformPermissions.ModulesManage]);
         placement.Metadata.GetMetadata<TenantOptionalMetadata>().ShouldBeNull();
         app.DisposeAsync().AsTask().Wait(Ct);
+    }
+
+    [Fact]
+    public void ConnectionRoutesNeedTheConnectionsPermissionInATenant()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Services.AddRouting();
+        builder.Services.AddSingleton(_sender);
+        builder.Services.AddSingleton(_tenants);
+        var app = builder.Build();
+        new StorageRoutes().AddRoutes(app);
+        var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().ToList();
+
+        var own = endpoints.Where(e => e.RoutePattern.RawText!.StartsWith("/connections") || e.RoutePattern.RawText == "/attach").ToList();
+        own.Count.ShouldBe(9);
+        foreach (var endpoint in own)
+        {
+            AnyOf(endpoint).ShouldBe([StoragePermissions.Connections, PlatformPermissions.ModulesManage], endpoint.RoutePattern.RawText);
+            endpoint.Metadata.GetMetadata<TenantOptionalMetadata>().ShouldBeNull(endpoint.RoutePattern.RawText);
+        }
+        StoragePermissions.All.Single(p => p.Name == StoragePermissions.Connections).BlockedWhileActing.ShouldBeTrue();
+        app.DisposeAsync().AsTask().Wait(Ct);
+    }
+
+    [Fact]
+    public void NoConnectionResponseCanCarryASecret()
+    {
+        // The only things a GET can return are these shapes; none has a field for a key or its vault reference.
+        var fields = new[] { typeof(ConnectionDto), typeof(ConnectionProbeDto), typeof(ProbeStepDto), typeof(BucketCreatedDto) }
+            .SelectMany(t => t.GetProperties().Select(p => p.Name)).ToList();
+        fields.ShouldNotContain("SecretKey");
+        fields.ShouldNotContain("SecretRef");
+        fields.ShouldNotContain("SecretAccessKey");
+        fields.ShouldNotContain("AdminSecretKey");
+        fields.ShouldContain("HasSecretKey");
+
+        var json = System.Text.Json.JsonSerializer.Serialize(new ConnectionDto("archive-hot", "S3", "http://minio:9000", null, null, true, "****0001", true, true, null, null));
+        json.ShouldNotContain("example-secret");
+        json.ShouldContain("\"hasSecretKey\":true", Case.Insensitive);
     }
 
     private static IReadOnlyList<string> AnyOf(Endpoint endpoint) =>
