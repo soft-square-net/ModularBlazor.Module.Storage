@@ -31,8 +31,10 @@ public static class StoragePlacements
             Quota = own.Quota ?? host.Quota,
             KeepVersions = host.KeepVersions,
             KeepVersionDays = host.KeepVersionDays,
-            Cool = host.Cool,
-            Archive = host.Archive
+            Cool = own.CoolConnection is null && own.CoolBucket is null ? host.Cool
+                : new TierPlacement { Connection = own.CoolConnection ?? host.Cool?.Connection, Bucket = own.CoolBucket, Prefix = own.CoolPrefix },
+            Archive = own.ArchiveConnection is null && own.ArchiveBucket is null ? host.Archive
+                : new TierPlacement { Connection = own.ArchiveConnection ?? host.Archive?.Connection, Bucket = own.ArchiveBucket, Prefix = own.ArchivePrefix }
         };
     }
 }

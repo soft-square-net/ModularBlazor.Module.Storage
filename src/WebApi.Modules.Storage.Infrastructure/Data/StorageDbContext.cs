@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.ConnectionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.GroupAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
@@ -40,6 +41,7 @@ public sealed class StorageDbContext(DbContextOptions<StorageDbContext> options,
     public DbSet<Hold> Holds => Set<Hold>();
     public DbSet<PlacementSetting> PlacementSettings => Set<PlacementSetting>();
     public DbSet<MoveJob> MoveJobs => Set<MoveJob>();
+    public DbSet<ConnectionSetting> ConnectionSettings => Set<ConnectionSetting>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {

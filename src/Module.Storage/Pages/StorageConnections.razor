@@ -1,0 +1,202 @@
+@page "/files/storage-connections"
+
+@*
+  A tenant's own storage connections (storage.connections). A wizard: where it is and how to sign in, test it, pick or
+  create the bucket, attach it to a tier. Secret keys are typed here, sent once, and never shown again: no field is ever
+  filled from the server with a key.
+*@
+
+<PageHeader Title="@L["My storage connections"]" />
+
+<div class="mud-container mud-container--maxwidth-false st-page st-admin">
+  <p class="st-banner" role="note">
+    <span>@L["Enter the keys of a bucket you own. They are encrypted, can be replaced but never read back, and nobody (including platform admins) can see them."]</span>
+  </p>
+  @if (_error is not null) { <p class="st-error" role="alert">@_error</p> }
+  @if (_status is not null) { <p class="st-muted" role="status">@_status</p> }
+
+  @if (_connections is null && _error is null)
+  {
+    <p class="st-muted">@L["Loading…"]</p>
+  }
+  else if (_connections is not null)
+  {
+    <div class="st-scroll">
+      <table class="st-versions st-admin__table">
+        <thead><tr><th>@L["Name"]</th><th>@L["Kind"]</th><th>@L["Address"]</th><th>@L["Access key"]</th><th>@L["Used by"]</th><th></th></tr></thead>
+        <tbody>
+          @foreach (var c in _connections.Where(x => x.Source == "Tenant"))
+          {
+            <tr>
+              <td>@c.Name</td>
+              <td>@c.Provider (@c.CredentialMode)</td>
+              <td>@(c.ServiceUrl ?? c.Region)</td>
+              <td>@(c.HasSecretKey ? c.AccessKey : "—")</td>
+              <td>@string.Join(", ", c.UsedBy)</td>
+              <td>
+                <button type="button" class="st-btn" disabled="@_busy" @onclick="() => StartAsync(c)">@L["Test and attach"]</button>
+                @if (c.CredentialMode == "Keys")
+                {
+                  <button type="button" class="st-btn" disabled="@_busy" @onclick="() => StartRotate(c)">@L["Replace keys"]</button>
+                }
+                <button type="button" class="st-btn" disabled="@_busy" @onclick="() => _deleting = c">@L["Delete"]</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (!_connections.Any(x => x.Source == "Tenant"))
+    {
+      <p class="st-muted">@L["You have no connections of your own yet."]</p>
+    }
+    <button type="button" class="st-btn st-btn--primary" disabled="@_busy" @onclick="StartNew">@L["Add a connection"]</button>
+  }
+
+  @if (_deleting is not null)
+  {
+    <div class="st-dialog" role="alertdialog" aria-label="@L["Delete connection"]">
+      <p>@L["Delete the connection \"{0}\"? Files already stored there are not touched, but it cannot be deleted while a placement or a file uses it.", _deleting.Name]</p>
+      <button type="button" class="st-btn st-btn--danger" disabled="@_busy" @onclick="DeleteAsync">@L["Delete"]</button>
+      <button type="button" class="st-btn" @onclick="() => _deleting = null">@L["Cancel"]</button>
+    </div>
+  }
+
+  @if (_rotating is not null)
+  {
+    <div class="st-dialog" role="dialog" aria-label="@L["Replace keys"]">
+      <p>@L["New keys for \"{0}\". They are tried first; the old ones are kept if the test fails.", _rotating.Name]</p>
+      <label>@L["Access key"] <input class="st-input" autocomplete="off" @bind="_accessKey" /></label>
+      <label>@L["Secret key"] <input class="st-input" type="password" autocomplete="new-password" @bind="_secretKey" /></label>
+      <button type="button" class="st-btn st-btn--primary" disabled="@_busy" @onclick="RotateAsync">@L["Test and replace"]</button>
+      <button type="button" class="st-btn" @onclick="CloseRotate">@L["Cancel"]</button>
+      @if (_dialogError is not null) { <p class="st-error" role="alert">@_dialogError</p> }
+    </div>
+  }
+
+  @if (_step > 0)
+  {
+    <section class="st-wizard" aria-label="@L["Connection wizard"]">
+      <h2>@L["Step {0} of 4", _step]</h2>
+
+      @if (_step == 1)
+      {
+        <label>@L["Name"] <input class="st-input" @bind="_name" disabled="@(_existing is not null)" /></label>
+        <label>@L["Kind"]
+          <select class="st-input" @bind="_provider">
+            <option value="@ConnectionProvider.AwsS3">AWS S3</option>
+            <option value="@ConnectionProvider.MinIO">MinIO</option>
+            <option value="@ConnectionProvider.S3Compatible">@L["Other S3-compatible"]</option>
+          </select>
+        </label>
+        @if (_provider != ConnectionProvider.AwsS3)
+        {
+          <label>@L["Endpoint URL"] <input class="st-input" placeholder="https://s3.example.com" @bind="_serviceUrl" /></label>
+          <label><input type="checkbox" @bind="_pathStyle" /> @L["Use path-style addressing"]</label>
+        }
+        <label>@L["Region"] <input class="st-input" placeholder="us-east-1" @bind="_region" /></label>
+        <label>@L["Public URL (optional)"] <input class="st-input" @bind="_publicUrl" /></label>
+        <label>@L["How to sign in"]
+          <select class="st-input" @bind="_mode">
+            <option value="@CredentialMode.Keys">@L["Access key and secret key"]</option>
+            @if (_provider == ConnectionProvider.AwsS3)
+            {
+              <option value="@CredentialMode.AssumeRole">@L["Assume an IAM role"]</option>
+              <option value="@CredentialMode.HostIdentity">@L["The server's own identity"]</option>
+            }
+          </select>
+        </label>
+        @if (_mode == CredentialMode.Keys && _existing is null)
+        {
+          <label>@L["Access key"] <input class="st-input" autocomplete="off" @bind="_accessKey" /></label>
+          <label>@L["Secret key"] <input class="st-input" type="password" autocomplete="new-password" @bind="_secretKey" /></label>
+        }
+        @if (_mode == CredentialMode.AssumeRole)
+        {
+          <label>@L["Role ARN"] <input class="st-input" placeholder="arn:aws:iam::123456789012:role/storage" @bind="_roleArn" /></label>
+          <label>@L["External id (optional)"] <input class="st-input" @bind="_externalId" /></label>
+        }
+        <button type="button" class="st-btn st-btn--primary" disabled="@_busy" @onclick="SaveConnectionAsync">@L["Save and continue"]</button>
+      }
+      else if (_step == 2)
+      {
+        <p>@L["Test \"{0}\". With a bucket it also writes, reads and deletes a small probe file.", _connectionName]</p>
+        <label>@L["Bucket (optional)"] <input class="st-input" @bind="_bucket" /></label>
+        <button type="button" class="st-btn st-btn--primary" disabled="@_busy" @onclick="TestAsync">@L["Run the test"]</button>
+        @if (_probe is not null)
+        {
+          <ul class="st-probe" aria-live="polite">
+            @foreach (var s in _probe.Steps)
+            {
+              <li class="st-probe__@s.Status">@s.Step: @s.Status — @s.Message</li>
+            }
+          </ul>
+          <p class="@(_probe.Ok ? "st-muted" : "st-error")">@(_probe.Ok ? L["The test passed."] : L["The test failed. Check the details above and the keys."])</p>
+          @if (_probe.Ok) { <button type="button" class="st-btn st-btn--primary" @onclick="() => _step = 3">@L["Continue"]</button> }
+        }
+      }
+      else if (_step == 3)
+      {
+        @if (_buckets is { Count: > 0 })
+        {
+          <label>@L["Existing bucket"]
+            <select class="st-input" @bind="_bucket">
+              <option value="">—</option>
+              @foreach (var b in _buckets) { <option value="@b.Name">@b.Name</option> }
+            </select>
+          </label>
+        }
+        else
+        {
+          <label>@L["Bucket"] <input class="st-input" @bind="_bucket" /></label>
+        }
+        <details>
+          <summary>@L["Create a new bucket"]</summary>
+          <label>@L["New bucket name"] <input class="st-input" @bind="_newBucket" /></label>
+          <p class="st-muted st-small">@L["Public access is always blocked."]</p>
+          <label>@L["Encryption"]
+            <select class="st-input" @bind="_encryption">
+              <option value="@BucketEncryption.S3">@L["Server-side (S3 managed)"]</option>
+              <option value="@BucketEncryption.Kms">KMS</option>
+              <option value="@BucketEncryption.None">@L["None"]</option>
+            </select>
+          </label>
+          @if (_encryption == BucketEncryption.Kms) { <label>@L["KMS key id"] <input class="st-input" @bind="_kmsKey" /></label> }
+          <label><input type="checkbox" @bind="_versioning" /> @L["Keep versions"]</label>
+          <label><input type="checkbox" @bind="_objectLock" /> @L["Object Lock (cannot be undone)"]</label>
+          @if (_objectLock) { <label>@L["Default retention (days, optional)"] <input class="st-input" type="number" min="1" @bind="_lockDays" /></label> }
+          <label>@L["Tags (key=value, one per line)"] <textarea class="st-input" rows="3" @bind="_tags"></textarea></label>
+          <details>
+            <summary>@L["The keys cannot create buckets? Use a one-time admin key"]</summary>
+            <p class="st-muted st-small">@L["Used for this one call only. It is not stored."]</p>
+            <label>@L["Admin access key"] <input class="st-input" autocomplete="off" @bind="_adminAccessKey" /></label>
+            <label>@L["Admin secret key"] <input class="st-input" type="password" autocomplete="new-password" @bind="_adminSecretKey" /></label>
+          </details>
+          <button type="button" class="st-btn" disabled="@_busy" @onclick="CreateBucketAsync">@L["Create the bucket"]</button>
+        </details>
+        @if (_created is not null)
+        {
+          <ul class="st-probe">
+            @foreach (var s in _created.Steps) { <li class="st-probe__@s.Status">@s.Step: @s.Status @(s.Message is null ? "" : "— " + s.Message)</li> }
+          </ul>
+        }
+        <button type="button" class="st-btn st-btn--primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_bucket))" @onclick="() => _step = 4">@L["Continue"]</button>
+      }
+      else if (_step == 4)
+      {
+        <p>@L["Use \"{0}\" / \"{1}\" for:", _connectionName, _bucket]</p>
+        <label>@L["Tier"]
+          <select class="st-input" @bind="_tier">
+            <option value="@StorageTier.Hot">@L["Hot (new files)"]</option>
+            <option value="@StorageTier.Cool">@L["Cool"]</option>
+            <option value="@StorageTier.Archive">@L["Archive"]</option>
+          </select>
+        </label>
+        <label>@L["Folder inside the bucket (optional)"] <input class="st-input" @bind="_prefix" /></label>
+        <button type="button" class="st-btn st-btn--primary" disabled="@_busy" @onclick="AttachAsync">@L["Attach"]</button>
+      }
+      <button type="button" class="st-btn" @onclick="Close">@L["Close"]</button>
+      @if (_dialogError is not null) { <p class="st-error" role="alert">@_dialogError</p> }
+    </section>
+  }
+</div>

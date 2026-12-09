@@ -452,6 +452,48 @@ on the Tenants tab (`/files/storage-admin`):
   (completed, or failed with the reason) in the tenant's feed, with who did it, and the same actions in the
   `...Storage.Audit` log. Finished jobs stay in `move_jobs` as the history.
 
+### A tenant's own connections (`storage.connections`)
+
+A tenant can bring its own S3 bucket (AWS S3, MinIO or any S3-compatible server) on **My storage connections**
+(`/files/storage-connections`), and use it for the Hot, Cool or Archive tier. A tenant's connection of a name wins over a
+host connection of the same name; one tenant never sees another's.
+
+- **Sign-in modes:** access key + secret key; an IAM role the server assumes (`RoleArn`, optional `ExternalId`; AWS only);
+  or the server's own identity (AWS only).
+- **Secrets are write-only.** The secret key is protected by the platform's `ISecretVault` (Data Protection) and the tenant
+  database stores only the ciphertext, bound to the tenant and connection. No endpoint returns a key, a vault reference or
+  the ciphertext (`ConnectionDto` has `HasSecretKey` only); logs, events and error texts are redacted. Not even a platform
+  admin can read a key; they can only replace it.
+  **Prerequisite:** configure a shared, persisted Data Protection key ring (`DataProtection:*`) in every host that runs
+  Storage. If the key ring is lost, the stored keys cannot be unprotected: the connection then shows a problem and its owner
+  enters the keys again.
+- **Test** (`POST .../connections/{name}/test?bucket=`): `head-bucket`, put, get and delete of a `.probe/...` object, and a
+  presigned link; without a bucket it only lists buckets (a plain "access denied" there is fine for bucket-scoped keys).
+  **Replace keys** tries the new keys first and keeps the old ones if the test fails.
+- **Create a bucket** with options: public access always blocked, default encryption (none, S3 or KMS), versioning, Object
+  Lock (governance, optional default retention) and tags. Each setting is reported as `ok`, `skipped` (the server does not
+  support it) or `failed`. A one-time admin key can be sent for that call; it is never stored.
+- **Attach** a connection + bucket + folder to a tier. A connection cannot be deleted while a placement or any file uses it.
+- **Access:** `storage.connections` (tenant) or `platform.modules.manage`, and the permission is blocked while acting as
+  someone else. Platform admins reach the same operations under `/admin/tenants/{tenant}/connections`. Every change writes
+  `storage.connection-created|updated|rotated|deleted` and `storage.bucket-created` (names, never keys), recording who really acted.
+
+Least-privilege IAM policy for a connection's keys (replace `BUCKET` and `PREFIX`):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Effect": "Allow", "Action": ["s3:ListBucket", "s3:GetBucketLocation"], "Resource": "arn:aws:s3:::BUCKET" },
+    { "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListBucketMultipartUploads", "s3:ListMultipartUploadParts"], "Resource": "arn:aws:s3:::BUCKET/PREFIX/*" }
+  ]
+}
+```
+
+Creating buckets and their settings needs more (`s3:CreateBucket`, `s3:PutBucketPublicAccessBlock`, `s3:PutEncryptionConfiguration`,
+`s3:PutBucketVersioning`, `s3:PutBucketObjectLockConfiguration`, `s3:PutBucketTagging`): give those to a one-time admin key, not to
+the connection.
+
 ### Download links behind a gateway
 
 On the local disk the module signs its own download links. Those handed out in JSON (`GET /items/{id}/link`, a share

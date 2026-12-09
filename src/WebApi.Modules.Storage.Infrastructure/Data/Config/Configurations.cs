@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Storage.Core.ConnectionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
 using Microsoft.EntityFrameworkCore;
@@ -243,7 +244,40 @@ public sealed class PlacementSettingConfiguration : IEntityTypeConfiguration<Pla
         placement.Property(p => p.Connection).HasMaxLength(PlacementSetting.ConnectionLength);
         placement.Property(p => p.Bucket).HasMaxLength(PlacementSetting.BucketLength);
         placement.Property(p => p.Prefix).HasMaxLength(PlacementSetting.PrefixLength);
+        placement.Property(p => p.CoolConnection).HasMaxLength(PlacementSetting.ConnectionLength);
+        placement.Property(p => p.CoolBucket).HasMaxLength(PlacementSetting.BucketLength);
+        placement.Property(p => p.CoolPrefix).HasMaxLength(PlacementSetting.PrefixLength);
+        placement.Property(p => p.ArchiveConnection).HasMaxLength(PlacementSetting.ConnectionLength);
+        placement.Property(p => p.ArchiveBucket).HasMaxLength(PlacementSetting.BucketLength);
+        placement.Property(p => p.ArchivePrefix).HasMaxLength(PlacementSetting.PrefixLength);
         placement.Property(p => p.UpdatedBy).HasMaxLength(PlacementSetting.UserIdLength);
+        placement.Ignore(p => p.IsEmpty);
+        placement.Ignore(p => p.HasTiers);
+    }
+}
+
+public sealed class ConnectionSettingConfiguration : IEntityTypeConfiguration<ConnectionSetting>
+{
+    public void Configure(EntityTypeBuilder<ConnectionSetting> connection)
+    {
+        connection.ToTable("connection_settings");
+        connection.Property(c => c.Id).ValueGeneratedNever();
+        connection.Property(c => c.Name).HasMaxLength(ConnectionSetting.NameLength);
+        connection.Property(c => c.Provider).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        connection.Property(c => c.Mode).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        connection.Property(c => c.ServiceUrl).HasMaxLength(ConnectionSetting.UrlLength);
+        connection.Property(c => c.PublicUrl).HasMaxLength(ConnectionSetting.UrlLength);
+        connection.Property(c => c.Region).HasMaxLength(ConnectionSetting.RegionLength);
+        connection.Property(c => c.StorageClass).HasMaxLength(ConnectionSetting.StorageClassLength);
+        connection.Property(c => c.AccessKey).HasMaxLength(ConnectionSetting.AccessKeyLength);
+        connection.Property(c => c.SecretRef).HasMaxLength(ConnectionSetting.SecretRefLength);
+        connection.Property(c => c.RoleArn).HasMaxLength(ConnectionSetting.RoleArnLength);
+        connection.Property(c => c.ExternalId).HasMaxLength(ConnectionSetting.ExternalIdLength);
+        connection.Property(c => c.CreatedBy).HasMaxLength(ConnectionSetting.UserIdLength);
+        connection.Property(c => c.UpdatedBy).HasMaxLength(ConnectionSetting.UserIdLength);
+        connection.Ignore(c => c.HasSecret);
+        connection.Ignore(c => c.Stamp);
+        connection.HasIndex(c => new { c.TenantId, c.Name }).IsUnique();
     }
 }
 

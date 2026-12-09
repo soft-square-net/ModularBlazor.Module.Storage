@@ -2509,6 +2509,383 @@
         }
       }
     },
+    "/api/storage/admin/tenants/{tenant}/connections": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The connections the tenant can use: its own and the host's. Secrets never shown (hasSecretKey, masked access key).",
+        "operationId": "Storage_ListTenantConnections",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Make a connection of the tenant's own. The secret key is write-only: kept encrypted, never returned.",
+        "operationId": "Storage_CreateTenantConnection",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConnectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/tenants/{tenant}/connections/{connection}": {
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Change a connection's server, region or sign-in mode (not its keys, see /keys).",
+        "operationId": "Storage_UpdateTenantConnection",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConnectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Remove a connection of the tenant's own, when no placement or file uses it.",
+        "operationId": "Storage_DeleteTenantConnection",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/storage/admin/tenants/{tenant}/connections/{connection}/keys": {
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Replace a connection's keys: the new keys are tried first, and swapped in only when they work.",
+        "operationId": "Storage_RotateTenantConnectionKeys",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateKeysRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/tenants/{tenant}/connections/{connection}/test": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Try the connection: with a bucket, head it and write, read and delete a probe object; without, list the buckets.",
+        "operationId": "Storage_TestTenantConnection",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionProbeDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/tenants/{tenant}/connections/{connection}/buckets": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The connection's buckets, with the placements that write to each.",
+        "operationId": "Storage_ListTenantConnectionBuckets",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BucketDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Make a bucket: public access blocked, and encryption, versioning, object lock and tags as asked. Returns what was applied, step by step.",
+        "operationId": "Storage_CreateTenantConnectionBucket",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConnectionBucketRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BucketCreatedDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/tenants/{tenant}/connections/attach": {
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Make a connection's bucket the place where a tier's new files go; files already written stay where they are.",
+        "operationId": "Storage_AttachTenantConnection",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacementDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/placement": {
       "get": {
         "tags": [
@@ -2516,6 +2893,305 @@
         ],
         "summary": "Where the tenant's new files go, its quota and use (Storage admins; set by platform admins).",
         "operationId": "Storage_GetPlacement",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacementDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/connections": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The connections the tenant can use: its own and the host's. Secrets never shown (hasSecretKey, masked access key).",
+        "operationId": "Storage_ListOwnConnections",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Make a connection of the tenant's own. The secret key is write-only: kept encrypted, never returned.",
+        "operationId": "Storage_CreateOwnConnection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConnectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/connections/{connection}": {
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Change a connection's server, region or sign-in mode (not its keys, see /keys).",
+        "operationId": "Storage_UpdateOwnConnection",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConnectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Remove a connection of the tenant's own, when no placement or file uses it.",
+        "operationId": "Storage_DeleteOwnConnection",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/storage/connections/{connection}/keys": {
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Replace a connection's keys: the new keys are tried first, and swapped in only when they work.",
+        "operationId": "Storage_RotateOwnConnectionKeys",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateKeysRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/connections/{connection}/test": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Try the connection: with a bucket, head it and write, read and delete a probe object; without, list the buckets.",
+        "operationId": "Storage_TestOwnConnection",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionProbeDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/connections/{connection}/buckets": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The connection's buckets, with the placements that write to each.",
+        "operationId": "Storage_ListOwnConnectionBuckets",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BucketDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Make a bucket: public access blocked, and encryption, versioning, object lock and tags as asked. Returns what was applied, step by step.",
+        "operationId": "Storage_CreateOwnConnectionBucket",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConnectionBucketRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BucketCreatedDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/connections/attach": {
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Make a connection's bucket the place where a tier's new files go; files already written stay where they are.",
+        "operationId": "Storage_AttachOwnConnection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -2810,6 +3486,38 @@
           }
         }
       },
+      "AttachRequest": {
+        "required": [
+          "tier",
+          "connection",
+          "bucket",
+          "prefix"
+        ],
+        "type": "object",
+        "properties": {
+          "tier": {
+            "$ref": "#/components/schemas/StorageTier"
+          },
+          "connection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "BatchFailure": {
         "required": [
           "id",
@@ -2896,6 +3604,79 @@
           }
         }
       },
+      "BucketCreatedDto": {
+        "required": [
+          "name",
+          "createdAt",
+          "steps"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProbeStepDto"
+            }
+          }
+        }
+      },
+      "BucketCreateOptions": {
+        "type": "object",
+        "properties": {
+          "encryption": {
+            "$ref": "#/components/schemas/BucketEncryption"
+          },
+          "kmsKeyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "versioning": {
+            "type": "boolean",
+            "default": true
+          },
+          "objectLock": {
+            "type": "boolean",
+            "default": false
+          },
+          "objectLockDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "tags": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "adminAccessKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "adminSecretKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "BucketDto": {
         "required": [
           "name",
@@ -2921,6 +3702,15 @@
             }
           }
         }
+      },
+      "BucketEncryption": {
+        "enum": [
+          "None",
+          "S3",
+          "Kms"
+        ],
+        "type": "string",
+        "default": "S3"
       },
       "ConnectionDto": {
         "required": [
@@ -2994,8 +3784,98 @@
             "items": {
               "type": "string"
             }
+          },
+          "source": {
+            "type": "string"
+          },
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "provider": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "credentialMode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "roleArn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rotatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
+      },
+      "ConnectionProbeDto": {
+        "required": [
+          "connection",
+          "bucket",
+          "ok",
+          "milliseconds",
+          "steps"
+        ],
+        "type": "object",
+        "properties": {
+          "connection": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "milliseconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProbeStepDto"
+            }
+          }
+        }
+      },
+      "ConnectionProvider": {
+        "enum": [
+          "AwsS3",
+          "MinIO",
+          "S3Compatible"
+        ],
+        "type": "string"
       },
       "ConnectionTestDto": {
         "required": [
@@ -3060,6 +3940,107 @@
           }
         }
       },
+      "CreateConnectionBucketRequest": {
+        "required": [
+          "name",
+          "options"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BucketCreateOptions"
+              }
+            ]
+          }
+        }
+      },
+      "CreateConnectionRequest": {
+        "required": [
+          "name",
+          "provider",
+          "serviceUrl",
+          "region",
+          "forcePathStyle",
+          "publicUrl",
+          "storageClass",
+          "mode",
+          "accessKey",
+          "secretKey",
+          "roleArn",
+          "externalId"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectionProvider"
+          },
+          "serviceUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "forcePathStyle": {
+            "type": "boolean"
+          },
+          "publicUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "storageClass": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/CredentialMode"
+          },
+          "accessKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "secretKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "roleArn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CreateFolderCommand": {
         "required": [
           "parentId",
@@ -3109,6 +4090,14 @@
             "format": "int32"
           }
         }
+      },
+      "CredentialMode": {
+        "enum": [
+          "Keys",
+          "HostIdentity",
+          "AssumeRole"
+        ],
+        "type": "string"
       },
       "Crumb": {
         "required": [
@@ -4147,6 +5136,42 @@
           },
           "updatedBy": {
             "type": "string"
+          },
+          "coolConnection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coolBucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coolPrefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "archiveConnection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "archiveBucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "archivePrefix": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4272,6 +5297,18 @@
                 "$ref": "#/components/schemas/OwnPlacementDto"
               }
             ]
+          },
+          "coolLocation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "archiveLocation": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4284,6 +5321,28 @@
           "CreatorOwner"
         ],
         "type": "string"
+      },
+      "ProbeStepDto": {
+        "required": [
+          "step",
+          "status",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "ProblemDetails": {
         "type": "object",
@@ -4469,6 +5528,28 @@
           "tenantId": {
             "type": "string",
             "default": ""
+          }
+        }
+      },
+      "RotateKeysRequest": {
+        "required": [
+          "accessKey",
+          "secretKey",
+          "bucket"
+        ],
+        "type": "object",
+        "properties": {
+          "accessKey": {
+            "type": "string"
+          },
+          "secretKey": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -5122,6 +6203,67 @@
             "items": {
               "$ref": "#/components/schemas/StorageTier"
             }
+          }
+        }
+      },
+      "UpdateConnectionRequest": {
+        "required": [
+          "provider",
+          "serviceUrl",
+          "region",
+          "forcePathStyle",
+          "publicUrl",
+          "storageClass",
+          "mode",
+          "roleArn",
+          "externalId"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ConnectionProvider"
+          },
+          "serviceUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "forcePathStyle": {
+            "type": "boolean"
+          },
+          "publicUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "storageClass": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/CredentialMode"
+          },
+          "roleArn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

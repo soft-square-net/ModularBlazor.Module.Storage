@@ -16,6 +16,7 @@
   <ItemGroup>
     <!-- S3 and MinIO. Private: copied into the module's output and loaded in its own load context. -->
     <PackageReference Include="AWSSDK.S3" Version="$(AwsSdkS3Version)" />
+    <PackageReference Include="AWSSDK.SecurityToken" Version="$(AwsSdkSecurityTokenVersion)" />
     <!-- Thumbnails (Processing/ImageSharpThumbnailer.cs): pure managed, so it unloads with the module. Private too. -->
     <PackageReference Include="SixLabors.ImageSharp" Version="$(ImageSharpVersion)" />
   </ItemGroup>
