@@ -1,8 +1,11 @@
 using soft.square.net.WebApi.Modules.Storage.UseCases.Placement;
+using soft.square.net.WebApi.Modules.Storage.UseCases.Quotas;
 
 namespace soft.square.net.WebApi.Modules.Storage.Web.Placement;
 
 public sealed record CreateCollectionRequest(Guid? ParentId, string Name, FolderPlacementSpec? Placement);
+
+public sealed record SetCollectionQuotaRequest(long? Limit);
 
 /// <summary>Collections (a folder with a place of its own), folder placements and the fixity job.</summary>
 public static class PlacementEndpoints
@@ -14,6 +17,16 @@ public static class PlacementEndpoints
                 (await sender.Send(new CreateCollectionCommand(request.ParentId, request.Name, request.Placement), ct)).ToOkResult())
             .WithName("Storage_CreateCollection")
             .WithSummary("Make a collection: a folder that may keep its files in a bucket and prefix of its own (storage.lifecycle; choosing the place needs storage.connections).");
+
+        app.MapGet("/collections/{id:guid}/quota", async (Guid id, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new GetCollectionQuotaQuery(id), ct)).ToOkResult())
+            .WithName("Storage_GetCollectionQuota")
+            .WithSummary("A collection's byte limit and what its folder holds (storage.lifecycle).");
+
+        app.MapPut("/collections/{id:guid}/quota", async (Guid id, SetCollectionQuotaRequest request, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new SetCollectionQuotaCommand(id, request.Limit), ct)).ToOkResult())
+            .WithName("Storage_SetCollectionQuota")
+            .WithSummary("Set a collection's byte limit: a node in the quota tree under the tenant, bound to the folder so its files are counted (storage.lifecycle).");
 
         app.MapGet("/folders/{id:guid}/placement", async (Guid id, ISender sender, CancellationToken ct) =>
                 (await sender.Send(new GetFolderPlacementQuery(id), ct)).ToOkResult())

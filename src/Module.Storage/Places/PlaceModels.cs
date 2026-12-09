@@ -38,10 +38,10 @@ public sealed record PlaceItemRef(string Id, string Name, string Kind);
 public sealed record PlaceCommandRequest(string Command, string? FolderId, IReadOnlyList<PlaceItemRef> Items, JsonElement? Args);
 
 /// <summary>
-/// What a command did: <see cref="Open"/> a link in a new window (a presigned download), a <see cref="Toast"/>, refresh the
+/// What a command did: <see cref="Open"/> a link in a new window (a presigned download; <see cref="Opens"/> one window per file when several were chosen), a <see cref="Toast"/>, refresh the
 /// folder.
 /// </summary>
-public sealed record PlaceCommandResult(bool? Refresh, string? Open, PlaceToast? Toast, PlaceAsk? Ask = null);
+public sealed record PlaceCommandResult(bool? Refresh, string? Open, PlaceToast? Toast, PlaceAsk? Ask = null, IReadOnlyList<string>? Opens = null);
 
 /// <summary>
 /// The command needs the user first (a folder to choose, a reason to write): open this module dialog; when it closes with a result,
