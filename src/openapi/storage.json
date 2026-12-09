@@ -1640,6 +1640,78 @@
         }
       }
     },
+    "/api/storage/collections/{id}/quota": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "A collection's byte limit and what its folder holds (storage.lifecycle).",
+        "operationId": "Storage_GetCollectionQuota",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionQuotaDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Set a collection's byte limit: a node in the quota tree under the tenant, bound to the folder so its files are counted (storage.lifecycle).",
+        "operationId": "Storage_SetCollectionQuota",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCollectionQuotaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionQuotaDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/folders/{id}/placement": {
       "get": {
         "tags": [
@@ -4587,6 +4659,45 @@
         "type": "string",
         "default": "S3"
       },
+      "CollectionQuotaDto": {
+        "required": [
+          "folderId",
+          "limit",
+          "used",
+          "pending",
+          "files",
+          "enforcing"
+        ],
+        "type": "object",
+        "properties": {
+          "folderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enforcing": {
+            "type": "boolean"
+          }
+        }
+      },
       "ConnectionDto": {
         "required": [
           "name",
@@ -7126,7 +7237,8 @@
         "enum": [
           "Tenant",
           "Unit",
-          "User"
+          "User",
+          "Collection"
         ],
         "type": "string"
       },
@@ -7818,6 +7930,21 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "SetCollectionQuotaRequest": {
+        "required": [
+          "limit"
+        ],
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
           }
         }
       },

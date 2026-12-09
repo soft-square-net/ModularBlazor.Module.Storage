@@ -108,6 +108,28 @@ public sealed class QuotaTests : IDisposable
     }
 
     [Fact]
+    public async Task ACollectionNodeIsACapUnderTheTenantAndCountsItsFolder()
+    {
+        var collection = Guid.NewGuid(); // the collection folder's id: the folder is bound to the unit of its own id
+        using (var r = Open())
+        {
+            var node = QuotaNode.Create(QuotaKind.Collection, QuotaScopes.Unit(collection), "daily", null, QuotaScopes.Tenant, "archive", Now);
+            node.SetLimits(30 * MB, QuotaMode.Cap, false, null, null, "archive", Now);
+            r.Quotas.Add(node);
+            await r.Quotas.SaveAsync(Ct);
+        }
+        var point = new ChargePoint(collection, "archive");
+
+        using (var r = Open()) (await r.Ledger.ChargeAsync(point, 20 * MB, 1, Ct)).IsSuccess.ShouldBeTrue();
+        using (var r = Open()) (await r.Ledger.ChargeAsync(point, 11 * MB, 1, Ct)).IsSuccess.ShouldBeFalse();
+
+        var counters = await CountersAsync();
+        (counters[QuotaScopes.Unit(collection)].Used, counters[QuotaScopes.Unit(collection)].Files).ShouldBe((20 * MB, 1L));
+        counters[QuotaScopes.Tenant].Used.ShouldBe(20 * MB);
+        using (var r = Open()) (await r.Ledger.ChargeAsync(point, 10 * MB, 1, Ct)).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task ACancelledUploadGivesItsReservationBack()
     {
         await SetNodeAsync(_sports, null, 40 * MB);

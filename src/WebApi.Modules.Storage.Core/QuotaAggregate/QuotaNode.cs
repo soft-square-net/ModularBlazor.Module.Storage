@@ -9,7 +9,13 @@ public enum QuotaKind
     /// <summary>An Organization unit (a department, a section...).</summary>
     Unit,
     /// <summary>One person, charged for every version they uploaded.</summary>
-    User
+    User,
+    /// <summary>
+    /// A collection (the central archive keeps one per publication): a cap under the tenant for the files of one collection folder.
+    /// Its scope is the unit scope of the folder's own id (the folder is bound to it), so the charge chain needs no change; it is
+    /// set by <c>storage.lifecycle</c> services, not from the org tree, and the org sync leaves it alone.
+    /// </summary>
+    Collection
 }
 
 /// <summary>How a node's limit is shared with the nodes below it (decision D14).</summary>
