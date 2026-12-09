@@ -68,6 +68,21 @@ public sealed class PlaceTests
     }
 
     [Fact]
+    public void A_command_a_row_lists_is_not_denied_on_its_folder_because_the_menu_hides_what_the_folder_denies()
+    {
+        var listing = new PlaceListing(new("c:7", "Daily"), null, [Row("a:1", "file", "request-access"), Row("a:2")], null);
+
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(PlaceMapper.Listing("archive", listing, Menu, [])));
+
+        var folderDeny = doc.RootElement.GetProperty("folder").GetProperty("deny").EnumerateArray().Select(d => d.GetString()).ToList();
+        folderDeny.ShouldNotContain("archive~request-access"); // a:1 lists it
+        folderDeny.ShouldContain("archive~use-in-post");       // no row lists it
+        var rows = doc.RootElement.GetProperty("items");
+        rows[0].GetProperty("deny").EnumerateArray().Select(d => d.GetString()).ShouldNotContain("archive~request-access");
+        rows[1].GetProperty("deny").EnumerateArray().Select(d => d.GetString()).ShouldContain("archive~request-access");
+    }
+
+    [Fact]
     public void A_listing_has_prefixed_ids_a_virtual_read_only_folder_and_a_crumb_for_the_place()
     {
         var listing = new PlaceListing(new("c:7", "Daily"), null, [Row("a:1")], null);

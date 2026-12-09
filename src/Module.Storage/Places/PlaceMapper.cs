@@ -46,7 +46,10 @@ public static class PlaceMapper
     public static object Listing(string key, PlaceListing l, IReadOnlyCollection<string> providerMenu, IEnumerable<string> storageMenu)
     {
         var storage = storageMenu.ToArray();
+        // MudTail hides a menu entry that the open folder's deny list names, whatever the row says: so a command that any row of the
+        // folder lists is not denied on the folder (each row denies the commands it does not list itself).
         var folderAllowed = Allowed(key, l.Commands);
+        foreach (var item in l.Items) folderAllowed.UnionWith(Allowed(key, item.Commands));
         return new
         {
             folder = new
