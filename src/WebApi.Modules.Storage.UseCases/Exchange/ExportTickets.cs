@@ -49,7 +49,7 @@ public sealed record ExportTicketDto(string Ticket, Guid TicketId, Guid ItemId, 
 
 /// <summary>
 /// Issues an export ticket for a file version (the current one unless <paramref name="Version"/> says otherwise): the caller must be able
-/// to read the file (or manage lifecycle, as Archiving's service does). The bytes must be clean, not withdrawn and not failing their
+/// to read the file (or manage lifecycle, or hold <c>storage.archive-read</c>, as Archiving's service does). The bytes must be clean, not withdrawn and not failing their
 /// checksum; a blob without a checksum is read once now to take it, so the ticket always carries one. <paramref name="Lifetime"/> is
 /// capped by <see cref="ExchangeSettings.MaxTicketLifetime"/>.
 /// </summary>
@@ -61,7 +61,7 @@ public sealed class CreateExportTicketHandler(IStorageStore store, ItemAccess ac
     public async ValueTask<Result<ExportTicketDto>> Handle(CreateExportTicketCommand command, CancellationToken ct)
     {
         Item file;
-        if (await caller.ManagesLifecycleAsync(ct))
+        if (await caller.ManagesLifecycleAsync(ct) || await caller.ReadsForArchiveAsync(ct))
         {
             var chain = await store.ChainAsync(command.ItemId, ct);
             if (chain is null || chain.Any(i => i.IsDeleted)) return Result<ExportTicketDto>.NotFound(StorageMessages.NotFound);

@@ -26,11 +26,6 @@ public static class ItemEndpoints
             .WithName("Storage_ListFolder")
             .WithSummary("Open a folder: its path and the items you have any right on, folders first (List folder).");
 
-        app.MapGet("/items/{id:guid}", async (Guid id, ISender sender, CancellationToken ct) =>
-                (await sender.Send(new GetItemQuery(id), ct)).ToOkResult())
-            .WithName("Storage_GetItem")
-            .WithSummary("An item's properties, path and versions (Read attributes).");
-
         app.MapPost("/items/batch", async (GetItemsQuery query, ISender sender, CancellationToken ct) =>
                 (await sender.Send(query, ct)).ToOkResult())
             .WithName("Storage_GetItems")
@@ -97,6 +92,18 @@ public static class ItemEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("Storage_DownloadFile")
             .WithSummary("A file's bytes (Read data), the current version or another one; supports ranges.");
+    }
+
+    /// <summary>
+    /// The three single-file reads that <c>storage.archive-read</c> opens besides <c>storage.access</c> (the use cases decide what each may reach):
+    /// a file's properties, a download link, and (see <c>ExchangeEndpoints.MapExportTicket</c>) an export ticket.
+    /// </summary>
+    public static void MapReadOne(IEndpointRouteBuilder app)
+    {
+        app.MapGet("/items/{id:guid}", async (Guid id, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new GetItemQuery(id), ct)).ToOkResult())
+            .WithName("Storage_GetItem")
+            .WithSummary("An item's properties, path and versions (Read attributes).");
 
         app.MapGet("/items/{id:guid}/link", async (Guid id, int? version, bool? inline, ISender sender, CancellationToken ct) =>
                 (await sender.Send(new GetDownloadLinkQuery(id, version, inline == true), ct)).ToOkResult())

@@ -551,6 +551,14 @@ a folder wins, then the tenant's. Files written earlier stay where they are (eac
 job leaves them alone. A placement cannot be removed while files live under it, a connection used by a placement cannot be deleted,
 and tiers resolve per blob (a tier no placement of the file's folder configures is reported, not guessed).
 
+**`storage.archive-read`: one file by id, nothing else.** For Archiving's service client in a publication, which is told which file to deposit and
+must read it, make its export ticket and never browse. It opens exactly three routes besides `storage.access`: `GET /items/{id}` (properties and
+the folder path, shown with Read attributes only), `GET /items/{id}/link` and `POST /items/{id}/export-ticket`; for those, no access-list entry is needed.
+It does **not** list folders, write, rename, move, delete, share, change access lists, holds, tiers or settings, and is tenant-bound like any grant (the
+token's tenant is the only one it reads). Bin, withdrawn, unscanned, fixity-broken and Deep-tier files are refused as for everyone. `storage.lifecycle`
+alone still cannot read (it is for holds and tiers). It is not limited to the files a rule names (Storage does not know the rules): a stolen token can read
+any file whose id it knows (ids are random GUIDs, there is no listing) and make a ticket for it, but cannot enumerate, change or remove anything.
+
 **Export tickets and import by ticket.** `POST /items/{id}/export-ticket` makes a signed (Data Protection), expiring
 (`Storage:Exchange:TicketLifetime` 15 minutes, at most `MaxTicketLifetime` 1 hour), single-use grant for one version of a clean, not
 withdrawn file: where the bytes are, size, SHA-256 and, for S3, a presigned link; optionally `forTenant`. `POST /imports` with a ticket and a folder

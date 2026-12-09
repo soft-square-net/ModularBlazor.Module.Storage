@@ -21,6 +21,14 @@ public static class StoragePermissions
     /// </summary>
     public const string Lifecycle = "storage.lifecycle";
 
+    /// <summary>
+    /// Read one file by its id and nothing else: its properties (<c>GET /items/{id}</c>), a download link and an export ticket. For a
+    /// background service of another module (Archiving's service client in a publication), which is told which files to deposit
+    /// and never browses. It does not list folders, write, delete, move, share, change access lists or settings, or reach another
+    /// tenant; it is not <see cref="Lifecycle"/> (holds and tiers) and Lifecycle alone does not read.
+    /// </summary>
+    public const string ArchiveRead = "storage.archive-read";
+
     /// <summary>Release legal holds (placing one needs <see cref="Lifecycle"/> or <see cref="Admin"/>).</summary>
     public const string LegalHolds = "storage.legal-holds";
 
@@ -50,6 +58,7 @@ public static class StoragePermissions
         new(Admin, "Administer Storage: full control of every folder and file, regardless of their access lists, and Storage groups."),
         new(Events, "Read Storage's event feed (what was created, changed, moved, deleted or scanned, with names but no content): for workflow services."),
         new(Lifecycle, "Place and release holds on files and move files between storage tiers: for the services of other modules (Content, Archiving)."),
+        new(ArchiveRead, "Read single files by id for the archive: a file's properties, a download link and an export ticket. No browsing, writing, deleting or sharing: for the service client of Archiving."),
         new(LegalHolds, "Release legal holds on files, reinstate files withdrawn for legal reasons and read the notes of legal withdrawals."),
         new(Withdraw, "Withdraw (take down) a file or one of its versions so it is never served again, and reinstate it (a legal withdrawal also needs storage.legal-holds)."),
         new(QuotaManage, "Manage storage quotas of a unit: divide its quota among its sub-units, set its users' quotas and bind folders to it. Granted on a unit; covers the units below it. Not while acting as someone.")

@@ -29,6 +29,13 @@ public sealed class StorageCaller(IAccessScopes access, IReadRepository<StorageG
     public async Task<bool> ManagesLifecycleAsync(CancellationToken ct) =>
         await IsAdminAsync(ct) || await access.HasPermissionAsync(StoragePermissions.Lifecycle, ct);
 
+    /// <summary>
+    /// Whether the caller holds <c>storage.archive-read</c> (or administers Storage): it reads one file's properties, link and
+    /// export ticket by id, with no entry on its access list, and nothing else.
+    /// </summary>
+    public async Task<bool> ReadsForArchiveAsync(CancellationToken ct) =>
+        await IsAdminAsync(ct) || await access.HasPermissionAsync(StoragePermissions.ArchiveRead, ct);
+
     /// <summary>The caller's rights on the last item of <paramref name="chain"/> (full control for Storage admins).</summary>
     public async Task<StorageRights> RightsAsync(IReadOnlyList<Item> chain, CancellationToken ct)
     {

@@ -17,11 +17,6 @@ public static class ExchangeEndpoints
 {
     public static void Map(IEndpointRouteBuilder app)
     {
-        app.MapPost("/items/{id:guid}/export-ticket", async (Guid id, CreateExportTicketRequest request, ISender sender, CancellationToken ct) =>
-                (await sender.Send(new CreateExportTicketCommand(id, request.Version, request.ForTenant, request.Lifetime), ct)).ToOkResult())
-            .WithName("Storage_CreateExportTicket")
-            .WithSummary("A signed, expiring, single-use ticket to import a clean file's version (with its SHA-256) into another tenant.");
-
         app.MapPost("/imports", async (StartImportRequest request, ISender sender, CancellationToken ct) =>
                 (await sender.Send(new StartImportCommand(request.Ticket, request.FolderId, request.Name, request.Conflict), ct)).ToOkResult())
             .WithName("Storage_StartImport")
@@ -34,5 +29,14 @@ public static class ExchangeEndpoints
         app.MapGet("/imports", async (int? take, ISender sender, CancellationToken ct) => (await sender.Send(new ListImportsQuery(take ?? 50), ct)).ToOkResult())
             .WithName("Storage_ListImports")
             .WithSummary("The tenant's recent imports, newest first.");
+    }
+
+    /// <summary>The export ticket: for Storage users and for <c>storage.archive-read</c> (Archiving's service client); the use case checks the file.</summary>
+    public static void MapExportTicket(IEndpointRouteBuilder app)
+    {
+        app.MapPost("/items/{id:guid}/export-ticket", async (Guid id, CreateExportTicketRequest request, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new CreateExportTicketCommand(id, request.Version, request.ForTenant, request.Lifetime), ct)).ToOkResult())
+            .WithName("Storage_CreateExportTicket")
+            .WithSummary("A signed, expiring, single-use ticket to import a clean file's version (with its SHA-256) into another tenant.");
     }
 }
