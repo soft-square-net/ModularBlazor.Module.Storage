@@ -20,7 +20,7 @@ public sealed partial class StorageAdminTests
         var module = Path.Combine(RepoRoot(), "src", "Module.Storage");
         using var arabic = JsonDocument.Parse(File.ReadAllText(Path.Combine(module, "i18n", "ar.json")));
         var keys = arabic.RootElement.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-        var missing = new[] { "Pages/StorageAdmin.razor", "Pages/StorageAdmin.razor.cs", "Pages/StorageLocation.razor" }
+        var missing = new[] { "Pages/StorageAdmin.razor", "Pages/StorageAdmin.razor.cs", "Pages/StorageLocation.razor", "Pages/StorageQuotas.razor", "Pages/StorageQuotas.razor.cs", "Pages/Files.Quota.cs" }
             .SelectMany(f => Texts().Matches(File.ReadAllText(Path.Combine(module, f))))
             .Select(m => m.Groups[1].Value.Replace("\\\"", "\""))
             .Where(k => !keys.Contains(k))

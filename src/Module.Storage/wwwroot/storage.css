@@ -167,3 +167,13 @@
 .st-ok { color: var(--mud-palette-success); font-weight: 600; margin-inline-end: 6px; }
 .st-bad { color: var(--mud-palette-error); font-weight: 600; margin-inline-end: 6px; }
 .st-admin__meter--wide { display: block; inline-size: 100%; margin: 0; block-size: 10px; border-radius: 5px; }
+
+/* Quotas: the strip under the explorer and the admin page's bars */
+.st-quota { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 6px 12px; border-block-start: 1px solid var(--mud-palette-lines-default); font-size: .85rem; }
+.st-quota__bar { display: inline-flex; align-items: center; gap: 6px; }
+.st-quota__name { font-weight: 500; }
+.st-quota-bar { inline-size: 120px; block-size: 8px; accent-color: var(--mud-palette-primary); vertical-align: middle; }
+.st-quota-bar--warn { accent-color: var(--mud-palette-warning); }
+.st-quota-bar--high, .st-quota-bar--over { accent-color: var(--mud-palette-error); }
+.st-quota--over td:first-child { border-inline-start: 3px solid var(--mud-palette-warning); }
+.st-chip--warn { margin-inline-start: 6px; padding: 0 6px; border-radius: 8px; background: var(--mud-palette-warning); color: var(--mud-palette-warning-text); font-size: .75rem; }

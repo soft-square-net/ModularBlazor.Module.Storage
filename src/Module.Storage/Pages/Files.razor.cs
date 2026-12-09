@@ -176,6 +176,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         var id = Id(request, "folderId") ?? throw new InvalidOperationException(L["This place has no files."]);
         _listedFolder = id;
         _listed.Clear();
+        LoadQuota(id);
         var view = await Api.ListFolderAsync(id);
         var search = Text(request, "search")?.Trim();
         var items = string.IsNullOrEmpty(search)
