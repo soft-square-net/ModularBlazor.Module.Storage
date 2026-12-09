@@ -40,7 +40,8 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton<BlobStores>();
         services.AddSingleton<TenantConnectionCache>(sp => new TenantConnectionCache(sp.GetService<TimeProvider>() ?? TimeProvider.System));
         services.AddSingleton<soft.square.net.WebApi.Modules.Storage.UseCases.Buckets.IConnectionCache>(sp => sp.GetRequiredService<TenantConnectionCache>());
-        services.AddScoped<TenantConnectionReader>();
+        // The reader makes the tenant's database context only when it reads connections (never for a request without a tenant).
+        services.AddScoped(sp => ActivatorUtilities.CreateInstance<TenantConnectionReader>(sp, (Func<IStorageStore>)(() => sp.GetRequiredService<IStorageStore>())));
         services.AddScoped<ITenantConnectionSource>(sp => sp.GetRequiredService<TenantConnectionReader>());
         services.AddScoped<IBlobStores, ScopedBlobStores>();
         services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Buckets.IBucketAdmin, BucketAdmin>();

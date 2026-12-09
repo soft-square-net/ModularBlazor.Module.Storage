@@ -747,7 +747,10 @@ explorer's panel, like a folder that cannot be listed. Tests: `tests/Module.Stor
 
 **Links.** `GET /items/{id}/link` follows the access lists, as the bytes do, except for callers that manage the lifecycle
 (`storage.lifecycle`, or a Storage admin): they need no list entry, as for export tickets, and a withdrawn, unscanned, infected or
-recycled file, or one waiting for a restore, is still refused.
+recycled file, or one waiting for a restore, is still refused. The module-signed link it returns (`/links/{token}`, for a tab,
+an `<img>` or a PDF viewer, which send no `X-Tenant`) works without a tenant in the request: the token is the authorization.
+The tenant's own bucket connections are read only when there is a tenant (a link to a file in one of them is a presigned link),
+so the signed route never builds the tenant's database context, which cannot exist without a tenant.
 
 ## Building
 
