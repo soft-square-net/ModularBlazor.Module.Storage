@@ -30,7 +30,11 @@ public sealed class GetFileContentHandler(ItemAccess access, IStorageStore store
     }
 }
 
-/// <summary>A short-lived link to download (or, with <see cref="Inline"/>, show) a file: presigned by S3, or signed by the module.</summary>
+/// <summary>
+/// A short-lived link to download (or, with <see cref="Inline"/>, show) a file: presigned by S3, or signed by the module. The
+/// access lists decide, as for the bytes; a caller that manages the lifecycle (<c>storage.lifecycle</c>, or a Storage admin) needs
+/// no list entry, as for an export ticket, and a file that is withdrawn, not clean or waiting for a restore is still refused.
+/// </summary>
 public sealed record GetDownloadLinkQuery(Guid Id, int? Version, bool Inline) : IQuery<Result<DownloadLink>>;
 
 public sealed class GetDownloadLinkHandler(ItemAccess access, IStorageStore store, IBlobStores stores, IDownloadTickets tickets, ITenantContext tenant,
@@ -38,7 +42,9 @@ public sealed class GetDownloadLinkHandler(ItemAccess access, IStorageStore stor
 {
     public async ValueTask<Result<DownloadLink>> Handle(GetDownloadLinkQuery query, CancellationToken ct)
     {
-        var version = await FileVersions.ReachAsync(access, query.Id, query.Version, ct);
+        var version = await caller.ManagesLifecycleAsync(ct)
+            ? await FileVersions.ReachAsManagerAsync(store, query.Id, query.Version, ct)
+            : await FileVersions.ReachAsync(access, query.Id, query.Version, ct);
         if (!version.IsSuccess) return version.As<DownloadLink>();
         var (item, v) = version.Value;
         var safe = await FileVersions.SafeAsync(store, item, v, ct);
@@ -112,6 +118,17 @@ internal static class FileVersions
         if (presigned is not null) return presigned;
         var ticket = new DownloadTicket(tenantId, version.BlobKey, item.Name, version.ContentType, inline, location);
         return forRedirect ? tickets.LinkPath(ticket, lifetime) : tickets.Link(ticket, lifetime);
+    }
+
+    /// <summary>A file (a live one: nothing in the recycle bin) for a caller that manages the lifecycle, whatever its access lists say; the version asked for (the current one by default).</summary>
+    public static async Task<Result<(Item Item, FileVersion Version)>> ReachAsManagerAsync(IStorageStore store, Guid id, int? number, CancellationToken ct)
+    {
+        var chain = await store.ChainAsync(id, ct);
+        if (chain is null || chain.Any(i => i.IsDeleted)) return Result<(Item, FileVersion)>.NotFound(StorageMessages.NotFound);
+        var item = chain[^1];
+        if (item.IsFolder) return Result<(Item, FileVersion)>.Invalid(new ValidationError("A folder has no content to download."));
+        var version = item.Versions.FirstOrDefault(v => v.Number == (number ?? item.CurrentVersion));
+        return version is null ? Result<(Item, FileVersion)>.NotFound($"'{item.Name}' has no version {number}.") : (item, version);
     }
 
     /// <summary>
