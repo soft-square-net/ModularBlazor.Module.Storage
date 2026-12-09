@@ -166,3 +166,4 @@
 .st-scroll { overflow-x: auto; }
 .st-ok { color: var(--mud-palette-success); font-weight: 600; margin-inline-end: 6px; }
 .st-bad { color: var(--mud-palette-error); font-weight: 600; margin-inline-end: 6px; }
+.st-admin__meter--wide { display: block; inline-size: 100%; margin: 0; block-size: 10px; border-radius: 5px; }

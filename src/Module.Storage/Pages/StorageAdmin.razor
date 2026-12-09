@@ -1,4 +1,5 @@
 @page "/files/storage-admin"
+@implements IDisposable
 
 @*
   Storage connections (platform admins: platform.modules.manage). The connections come from the host's settings and
@@ -133,7 +134,10 @@
                   <td dir="ltr">@(string.IsNullOrEmpty(tenant.Prefix) ? "—" : tenant.Prefix)</td>
                   <td>@UsageText(tenant)</td>
                   <td>@(tenant.Own is { } own ? L["{0}, {1}", own.UpdatedBy, own.UpdatedAt.ToLocalTime().ToString("g")] : L["Host settings"])</td>
-                  <td class="st-actions"><button type="button" class="st-btn" disabled="@_busy" @onclick="() => EditPlacementAsync(tenant)">@L["Change"]</button></td>
+                  <td class="st-actions">
+                    <button type="button" class="st-btn" disabled="@_busy" @onclick="() => EditPlacementAsync(tenant)">@L["Change"]</button>
+                    <button type="button" class="st-btn" disabled="@_busy" @onclick="() => OpenMoveAsync(tenant)">@L["Move files"]</button>
+                  </td>
                 </tr>
               }
             </tbody>
@@ -260,5 +264,84 @@
         <button type="submit" class="st-btn st-btn--primary" disabled="@_busy">@L["Save"]</button>
       </div>
     </form>
+  </div>
+}
+
+@if (_moving is { } moving && _move is { } move)
+{
+  var job = move.Job is { Status: MoveStatus.Running or MoveStatus.Paused or MoveStatus.Failed } active ? active : null;
+  var last = job is null ? move.Job : null;
+  <div class="st-scrim" @onclick="CloseMove"></div>
+  <div class="st-modal st-modal--wide" role="dialog" aria-modal="true" aria-labelledby="st-move-title">
+    <h2 id="st-move-title" class="mud-typography mud-typography-h6">@L["Move the files of \"{0}\"", moving.TenantId]</h2>
+    <p class="st-muted st-small">@L["New files already go to the tenant's placement. A move copies the files written before to where the placement says. Each copy is checked (size and checksum) before anything is deleted, and readers keep using the old copy until then."]</p>
+    @if (job is null)
+    {
+      @if (move.Plan.Blobs == 0)
+      {
+        <p>@L["Every file is already where the placement says: there is nothing to move."]</p>
+        @if (last is not null) { <p class="st-muted st-small">@LastText(last)</p> }
+      }
+      else
+      {
+        <p><strong>@L["{0} files ({1}) are somewhere else.", move.Plan.Blobs, Size(move.Plan.Bytes)]</strong></p>
+        <dl class="st-admin__facts">
+          @foreach (var target in move.Plan.Targets)
+          {
+            <dt>@TierText(target.Tier)</dt>
+            <dd dir="ltr">@LocationText(target.Location)</dd>
+          }
+        </dl>
+        <label class="st-field">@L["Move the files that are in"]
+          <select class="st-input" dir="ltr" @bind="_moveSource">
+            <option value="*">@L["Everywhere else ({0} files)", move.Plan.Blobs]</option>
+            @foreach (var source in move.Plan.Sources)
+            {
+              <option value="@source.Location">@LocationText(source.Location) (@source.Blobs, @Size(source.Bytes))</option>
+            }
+          </select>
+        </label>
+        <label class="st-row"><input type="checkbox" @bind="_keepOld" /> @L["Keep the old copies (delete them yourself later)"]</label>
+      }
+    }
+    else
+    {
+      var percent = job.Total == 0 ? 0 : (int)Math.Min(100, job.Moved * 100 / job.Total);
+      <p><strong>@StatusText(job.Status)</strong> — @L["{0} of {1} files ({2} of {3})", job.Moved, job.Total, Size(job.MovedBytes), Size(job.TotalBytes)]</p>
+      <p><span class="st-admin__meter st-admin__meter--wide" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@percent" aria-label="@L["Progress"]"><span style="inline-size: @(percent)%"></span></span></p>
+      <p class="st-muted st-small">
+        @L["Started by {0}, {1}.", job.StartedBy, job.StartedAt.ToLocalTime().ToString("g")]
+        @if (job.Source is not null) { <text> @L["Only the files in {0}.", LocationText(job.Source)]</text> }
+        @if (job.KeepOldCopies) { <text> @L["Old copies are kept."]</text> }
+      </p>
+      @if (job.Status == MoveStatus.Failed)
+      {
+        <p class="st-security__error" role="alert">@L["The move stopped after several rounds without progress."] <span dir="ltr">@job.LastError</span></p>
+      }
+      else if (!string.IsNullOrEmpty(job.LastError))
+      {
+        <p class="st-muted st-small">@L["Last problem:"] <span dir="ltr">@job.LastError</span></p>
+      }
+    }
+    @if (_dialogError is not null) { <p class="st-security__error" role="alert">@_dialogError</p> }
+    <div class="st-modal__buttons">
+      @if (job is { Status: MoveStatus.Running })
+      {
+        <button type="button" class="st-btn" disabled="@_busy" @onclick="() => ControlMoveAsync(MoveAction.Pause)">@L["Pause"]</button>
+      }
+      @if (job is { Status: MoveStatus.Paused or MoveStatus.Failed })
+      {
+        <button type="button" class="st-btn st-btn--primary" disabled="@_busy" @onclick="() => ControlMoveAsync(MoveAction.Resume)">@L["Resume"]</button>
+      }
+      @if (job is not null)
+      {
+        <button type="button" class="st-btn st-btn--danger" disabled="@_busy" @onclick="() => ControlMoveAsync(MoveAction.Cancel)">@L["Cancel the move"]</button>
+      }
+      else if (move.Plan.Blobs > 0)
+      {
+        <button type="button" class="st-btn st-btn--primary" disabled="@_busy" @onclick="StartMoveAsync">@L["Start moving"]</button>
+      }
+      <button type="button" class="st-btn" @onclick="CloseMove">@L["Close"]</button>
+    </div>
   </div>
 }

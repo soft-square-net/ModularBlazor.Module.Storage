@@ -70,6 +70,7 @@ internal sealed class StorageProcessor(IServiceProvider services, ITenantDirecto
         try
         {
             // A batch per call; keep going while batches come back full.
+            var more = false; // a tenant move still has files to copy
             for (var round = 0; round < 50; round++)
             {
                 await using var scope = services.CreateTenantScope(tenant);
@@ -78,8 +79,12 @@ internal sealed class StorageProcessor(IServiceProvider services, ITenantDirecto
                 if (done.Scanned + done.Thumbnails > 0)
                     _log.LogInformation("Storage processing of {Tenant}: {Scanned} scanned ({Infected} infected), {Thumbnails} thumbnails.",
                         tenant.Id, done.Scanned, done.Infected, done.Thumbnails);
-                if (done.Scanned < ProcessHandler.Batch && done.Thumbnails < ProcessHandler.Batch) break;
+                if (done.Moved > 0)
+                    _log.LogInformation("Storage processing of {Tenant}: {Moved} blobs moved.", tenant.Id, done.Moved);
+                more = done.Relocating;
+                if (done.Scanned < ProcessHandler.Batch && done.Thumbnails < ProcessHandler.Batch && !done.Relocating) break;
             }
+            if (more) work.Notify(tenant.Id); // the next pass of the move, after the others had their turn
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {

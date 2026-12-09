@@ -512,6 +512,70 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
                     b.ToTable("storage_people", (string)null);
                 });
 
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate.MoveJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<bool>("KeepOldCopies")
+                        .HasColumnType("BOOLEAN");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)");
+
+                    b.Property<long>("Moved")
+                        .HasColumnType("NUMBER(19)");
+
+                    b.Property<long>("MovedBytes")
+                        .HasColumnType("NUMBER(19)");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)");
+
+                    b.Property<int>("StalledRounds")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("StartedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<long>("Total")
+                        .HasColumnType("NUMBER(19)");
+
+                    b.Property<long>("TotalBytes")
+                        .HasColumnType("NUMBER(19)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "Status");
+
+                    b.ToTable("storage_move_jobs", (string)null);
+                });
+
             modelBuilder.Entity("soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate.PlacementSetting", b =>
                 {
                     b.Property<Guid>("Id")

@@ -6,7 +6,8 @@ using soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 namespace soft.square.net.WebApi.Modules.Storage.UseCases.Processing;
 
 /// <summary>What one round of processing did for a tenant.</summary>
-public sealed record ProcessResult(int Scanned, int Infected, int Thumbnails, int Moved = 0);
+/// <param name="Relocating">A tenant move is running and has more to copy: the processor comes back for it at once.</param>
+public sealed record ProcessResult(int Scanned, int Infected, int Thumbnails, int Moved = 0, bool Relocating = false);
 
 /// <summary>
 /// The current tenant's new bytes, a batch at a time: the virus scanner reads the blobs waiting for it (their files
@@ -20,7 +21,7 @@ public sealed record ProcessResult(int Scanned, int Infected, int Thumbnails, in
 public sealed record ProcessCommand : ICommand<Result<ProcessResult>>;
 
 public sealed class ProcessHandler(IStorageStore store, IBlobStores stores, IFileScanner scanner, IThumbnailer thumbnailer, TimeProvider clock,
-    IOptions<StorageOptions> options, ILoggerFactory loggers, Holds.TierMover? mover = null) : ICommandHandler<ProcessCommand, Result<ProcessResult>>
+    IOptions<StorageOptions> options, ILoggerFactory loggers, Holds.TierMover? mover = null, Placement.RelocationMover? relocator = null) : ICommandHandler<ProcessCommand, Result<ProcessResult>>
 {
     public const int Batch = 20;
 
@@ -31,7 +32,8 @@ public sealed class ProcessHandler(IStorageStore store, IBlobStores stores, IFil
         var (scanned, infected) = await ScanAsync(ct);
         var thumbnails = await ThumbnailsAsync(ct);
         var moved = mover is null ? 0 : await mover.MoveAsync(ct);
-        return new ProcessResult(scanned, infected, thumbnails, moved);
+        var relocation = relocator is null ? new Placement.RelocationRound(0, false) : await relocator.RelocateAsync(ct);
+        return new ProcessResult(scanned, infected, thumbnails, moved + relocation.Moved, relocation.Active);
     }
 
     private async Task<(int Scanned, int Infected)> ScanAsync(CancellationToken ct)

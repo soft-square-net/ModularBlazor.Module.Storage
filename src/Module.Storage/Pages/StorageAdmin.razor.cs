@@ -33,6 +33,11 @@ public partial class StorageAdmin : ComponentBase
     private string? _pConnection, _pBucket, _pPrefix;
     private double? _pQuotaGb;
     private IReadOnlyList<BucketDto>? _pBuckets;
+    private PlacementDto? _moving;
+    private MoveDto? _move;
+    private string _moveSource = "*";
+    private bool _keepOld;
+    private CancellationTokenSource? _poll;
     private bool _busy;
     private string? _error, _status, _dialogError;
 
@@ -185,6 +190,117 @@ public partial class StorageAdmin : ComponentBase
             _tenants = await Api.ListTenantPlacementsAsync();
         }, dialog: true);
     }
+
+    private async Task OpenMoveAsync(PlacementDto tenant)
+    {
+        _moving = tenant;
+        _move = null;
+        _moveSource = "*";
+        _keepOld = false;
+        _dialogError = null;
+        await RunAsync(async () => _move = await Api.GetTenantMoveAsync(tenant.TenantId), dialog: true);
+        if (_move is null) { _moving = null; return; }
+        Poll();
+    }
+
+    private async Task StartMoveAsync()
+    {
+        if (_moving is not { } tenant) return;
+        await RunAsync(async () =>
+        {
+            _move = await Api.StartTenantMoveAsync(tenant.TenantId, new StartMoveRequest { Source = _moveSource == "*" ? null : _moveSource, KeepOldCopies = _keepOld });
+            _tenants = await Api.ListTenantPlacementsAsync();
+        }, dialog: true);
+        Poll();
+    }
+
+    private async Task ControlMoveAsync(MoveAction action)
+    {
+        if (_moving is not { } tenant) return;
+        await RunAsync(async () => _move = action switch
+        {
+            MoveAction.Pause => await Api.PauseTenantMoveAsync(tenant.TenantId),
+            MoveAction.Resume => await Api.ResumeTenantMoveAsync(tenant.TenantId),
+            _ => await Api.CancelTenantMoveAsync(tenant.TenantId)
+        }, dialog: true);
+        Poll();
+    }
+
+    private enum MoveAction { Pause, Resume, Cancel }
+
+    private void CloseMove()
+    {
+        StopPolling();
+        _moving = null;
+        _move = null;
+        _dialogError = null;
+        _ = RefreshTenantsAsync();
+    }
+
+    private async Task RefreshTenantsAsync()
+    {
+        try { _tenants = await Api.ListTenantPlacementsAsync(); await InvokeAsync(StateHasChanged); }
+        catch (Exception ex) when (ex is StorageApiException or HttpRequestException) { /* the table refreshes on the next visit */ }
+    }
+
+    /// <summary>While the move runs, ask for its progress every few seconds.</summary>
+    private void Poll()
+    {
+        StopPolling();
+        if (_move?.Job is not { Status: MoveStatus.Running }) return;
+        var source = _poll = new CancellationTokenSource();
+        _ = PollAsync(source.Token);
+    }
+
+    private async Task PollAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (_moving is not { } tenant || _busy) continue;
+                try { _move = await Api.GetTenantMoveAsync(tenant.TenantId, ct); }
+                catch (Exception ex) when (ex is StorageApiException or HttpRequestException) { continue; }
+                await InvokeAsync(StateHasChanged);
+                if (_move?.Job is not { Status: MoveStatus.Running }) { await RefreshTenantsAsync(); return; }
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void StopPolling()
+    {
+        _poll?.Cancel();
+        _poll?.Dispose();
+        _poll = null;
+    }
+
+    public void Dispose() => StopPolling();
+
+    private string StatusText(MoveStatus status) => status switch
+    {
+        MoveStatus.Running => L["Moving"],
+        MoveStatus.Paused => L["Paused"],
+        MoveStatus.Completed => L["Done"],
+        MoveStatus.Cancelled => L["Cancelled"],
+        _ => L["Stopped (failed)"]
+    };
+
+    private string LastText(MoveJobDto job) =>
+        L["The last move: {0} ({1} of {2} files), {3}.", StatusText(job.Status), job.Moved, job.Total, (job.FinishedAt ?? job.UpdatedAt).ToLocalTime().ToString("g")];
+
+    private string TierText(string tier) => tier switch
+    {
+        "Hot" => L["Current files"],
+        "Cool" => L["Cool tier"],
+        "Archive" => L["Archive tier"],
+        _ => tier
+    };
+
+    /// <summary>"connection|bucket|prefix" as "connection / bucket / prefix"; "" is the module's disk.</summary>
+    private string LocationText(string location) =>
+        location.Length == 0 ? L["The module's disk"].Value : string.Join(" / ", location.Split('|').Where(part => part.Length > 0));
 
     private async Task RunAsync(Func<Task> work, bool page = false, bool dialog = false)
     {

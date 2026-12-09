@@ -12,8 +12,10 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using soft.square.net.WebApi.Contracts.Security;
 using soft.square.net.WebApi.Contracts.Tenancy;
+using soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate;
 using soft.square.net.WebApi.Modules.Storage.UseCases;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Buckets;
+using soft.square.net.WebApi.Modules.Storage.UseCases.Placement;
 using soft.square.net.WebApi.Modules.Storage.Web;
 using soft.square.net.WebApi.Modules.Storage.Web.Buckets;
 using soft.square.net.WebApi.Modules.Storage.Web.Extensions;
@@ -49,7 +51,7 @@ public sealed class BucketRoutes : IAsyncDisposable
         var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().ToList();
 
         var admin = endpoints.Where(e => e.RoutePattern.RawText!.StartsWith("/admin/")).ToList();
-        admin.Count.ShouldBe(11);
+        admin.Count.ShouldBe(16);
         foreach (var endpoint in admin)
         {
             AnyOf(endpoint).ShouldBe([PlatformPermissions.ModulesManage], endpoint.RoutePattern.RawText);
@@ -125,5 +127,45 @@ public sealed class BucketRoutes : IAsyncDisposable
         var response = await client.DeleteAsync("/api/storage/admin/connections/minio/buckets/storage", Ct);
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("New files go to this bucket");
+    }
+
+    private static MoveDto MoveOf(string tenant, MoveStatus? status = null) => new(tenant, new MovePlanDto(0, 0, [], []), status is null ? null
+        : new MoveJobDto(Guid.NewGuid(), status.Value, null, false, 4, 400, 1, 100, 0, null, DateTimeOffset.UnixEpoch, "root", DateTimeOffset.UnixEpoch, null));
+
+    [Fact]
+    public async Task AMoveIsStartedControlledAndReadInThatTenant()
+    {
+        var client = await StartAsync();
+        _sender.Send(Arg.Any<StartMoveCommand>(), Arg.Any<CancellationToken>()).Returns(new ValueTask<Result<MoveDto>>(MoveOf("acme", MoveStatus.Running)));
+        _sender.Send(Arg.Any<GetMoveQuery>(), Arg.Any<CancellationToken>()).Returns(new ValueTask<Result<MoveDto>>(MoveOf("acme")));
+        _sender.Send(Arg.Any<ControlMoveCommand>(), Arg.Any<CancellationToken>()).Returns(new ValueTask<Result<MoveDto>>(MoveOf("acme", MoveStatus.Paused)));
+
+        var started = await client.PostAsJsonAsync("/api/storage/admin/tenants/acme/move", new StartMoveRequest("minio|old|", true), Ct);
+        started.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await started.Content.ReadFromJsonAsync<MoveDto>(Ct))!.Job!.Status.ShouldBe(MoveStatus.Running);
+        await _sender.Received(1).Send(Arg.Is<StartMoveCommand>(c => c.Source == "minio|old|" && c.KeepOldCopies), Arg.Any<CancellationToken>());
+
+        (await client.GetFromJsonAsync<MoveDto>("/api/storage/admin/tenants/acme/move", Ct))!.TenantId.ShouldBe("acme");
+
+        foreach (var (action, expected) in new[] { ("pause", MoveControl.Pause), ("resume", MoveControl.Resume), ("cancel", MoveControl.Cancel) })
+        {
+            (await client.PostAsync($"/api/storage/admin/tenants/acme/move/{action}", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+            await _sender.Received(1).Send(Arg.Is<ControlMoveCommand>(c => c.Action == expected), Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Fact]
+    public async Task AMoveOfASuspendedOrUnknownTenantIs404AndASecondMoveIs409()
+    {
+        var client = await StartAsync();
+        (await client.GetAsync("/api/storage/admin/tenants/gone/move", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PostAsJsonAsync("/api/storage/admin/tenants/nobody/move", new StartMoveRequest(null, false), Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PostAsync("/api/storage/admin/tenants/gone/move/cancel", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        await _sender.DidNotReceiveWithAnyArgs().Send(default(StartMoveCommand)!, default);
+
+        _sender.Send(Arg.Any<StartMoveCommand>(), Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<Result<MoveDto>>(Result<MoveDto>.Conflict("A move of this tenant's files is already under way.")));
+        var second = await client.PostAsJsonAsync("/api/storage/admin/tenants/acme/move", new StartMoveRequest(null, false), Ct);
+        second.StatusCode.ShouldBe(HttpStatusCode.Conflict);
     }
 }

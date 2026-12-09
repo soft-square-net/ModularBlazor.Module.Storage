@@ -246,3 +246,17 @@ public sealed class PlacementSettingConfiguration : IEntityTypeConfiguration<Pla
         placement.Property(p => p.UpdatedBy).HasMaxLength(PlacementSetting.UserIdLength);
     }
 }
+
+public sealed class MoveJobConfiguration : IEntityTypeConfiguration<MoveJob>
+{
+    public void Configure(EntityTypeBuilder<MoveJob> job)
+    {
+        job.ToTable("move_jobs");
+        job.Property(j => j.Id).ValueGeneratedNever();
+        job.Property(j => j.Status).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        job.Property(j => j.Source).HasMaxLength(MoveJob.SourceLength);
+        job.Property(j => j.LastError).HasMaxLength(MoveJob.ErrorLength);
+        job.Property(j => j.StartedBy).HasMaxLength(MoveJob.UserIdLength);
+        job.HasIndex(j => new { j.TenantId, j.Status });
+    }
+}

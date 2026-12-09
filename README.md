@@ -141,6 +141,8 @@ Under `/api/storage`, tenant-bound (header `X-Tenant`, the host name or the toke
 | `GET`, `PUT /admin/connections/{connection}/buckets/{bucket}/access` | Private or public-read (`confirm` = the bucket's name); a custom policy is shown |
 | `PUT /admin/connections/{connection}/buckets/{bucket}/cors` | GET/HEAD from these origins; none removes the rules |
 | `GET /admin/tenants`, `GET`, `PUT /admin/tenants/{tenant}/placement` | Each active tenant's placement; set one (all empty: back to the host's settings) |
+| `GET`, `POST /admin/tenants/{tenant}/move` | What a move would do (files elsewhere, by where they are) and the current or last move; start one (`source` limits it to one location, `keepOldCopies`); 409 when one is under way |
+| `POST /admin/tenants/{tenant}/move/pause`, `/resume`, `/cancel` | Pause the running move, carry on with a paused or failed one, or stop it for good |
 | `GET /people?search=` | Storage's people (members who have used Files), by name or email; at least 2 characters |
 | `GET /shared-with-me` | Items shared with the caller by name, with the owner and where they are |
 | `GET /items/{id}/sharing` | The Share dialog: the people, the links, whether the folder is (or is in) a public folder |
@@ -427,6 +429,28 @@ which checks the folder and then redirects to a short-lived presigned link. A pu
 anyone who once had its address, private folders' files included, even after the file is made private or withdrawn.
 
 MinIO answers per-bucket CORS with `NotImplemented`: set `MINIO_API_CORS_ALLOW_ORIGIN` on the server instead.
+
+#### Moving a tenant's existing files
+
+Changing a placement leaves the files already written where they are. A platform admin moves them with **Move files**
+on the Tenants tab (`/files/storage-admin`):
+
+- The dialog shows how many files (and bytes) are not where the placement says, by where they are now. A move can take
+  all of them or only those in one location. Each blob goes to the location of its own tier (Hot, Cool, Archive).
+- It runs in the background, ten files per round of the processor, and survives restarts: the job is a row in
+  `storage.move_jobs`, and the processor picks it up again. The dialog shows progress and has Pause, Resume and Cancel.
+  What is copied stays copied.
+- **No downtime for readers.** The old copy keeps serving until the new one is verified and the blob's location is
+  saved. Only then is the old copy (and its thumbnail) deleted, unless **Keep the old copies** was chosen.
+- **Verified before anything is deleted:** the new copy is read back; its size must be the database's and its SHA-256
+  the one computed while reading the original. A copy that fails is never switched to; the file is tried again next round.
+  After three rounds in a row that copy nothing (the store is down, a file is missing) the move stops as *failed*;
+  **Resume** tries again.
+- The target is looked up every round, so a placement changed meanwhile is followed. Files with a tier move waiting
+  are left to that move. One move at a time per tenant.
+- **Audit:** `storage.move-started`, `storage.move-changed` (paused, resumed, cancelled) and `storage.move-finished`
+  (completed, or failed with the reason) in the tenant's feed, with who did it, and the same actions in the
+  `...Storage.Audit` log. Finished jobs stay in `move_jobs` as the history.
 
 ### Download links behind a gateway
 

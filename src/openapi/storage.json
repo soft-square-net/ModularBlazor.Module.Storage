@@ -2346,6 +2346,169 @@
         }
       }
     },
+    "/api/storage/admin/tenants/{tenant}/move": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "What moving a tenant's existing files to its placement would do (files elsewhere, by where they are), and the current or last move.",
+        "operationId": "Storage_GetTenantMove",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Start moving a tenant's existing files to where its placement says, in the background; the old copies keep serving until each new copy is verified. One move at a time (409).",
+        "operationId": "Storage_StartTenantMove",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartMoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/tenants/{tenant}/move/pause": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Pause the running move; what is copied stays copied.",
+        "operationId": "Storage_PauseTenantMove",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/tenants/{tenant}/move/resume": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Carry on with a paused or failed move.",
+        "operationId": "Storage_ResumeTenantMove",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/tenants/{tenant}/move/cancel": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Stop the move for good; files not yet copied stay where they are (start a new move to finish them).",
+        "operationId": "Storage_CancelTenantMove",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/placement": {
       "get": {
         "tags": [
@@ -3633,6 +3796,32 @@
         ],
         "type": "string"
       },
+      "MoveDto": {
+        "required": [
+          "tenantId",
+          "plan",
+          "job"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/MovePlanDto"
+          },
+          "job": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MoveJobDto"
+              }
+            ]
+          }
+        }
+      },
       "MoveItemsCommand": {
         "required": [
           "ids",
@@ -3650,6 +3839,178 @@
           "targetFolderId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "MoveJobDto": {
+        "required": [
+          "id",
+          "status",
+          "source",
+          "keepOldCopies",
+          "total",
+          "totalBytes",
+          "moved",
+          "movedBytes",
+          "stalledRounds",
+          "lastError",
+          "startedAt",
+          "startedBy",
+          "updatedAt",
+          "finishedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MoveStatus"
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "keepOldCopies": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "moved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "movedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stalledRounds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedBy": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "MovePlanDto": {
+        "required": [
+          "blobs",
+          "bytes",
+          "targets",
+          "sources"
+        ],
+        "type": "object",
+        "properties": {
+          "blobs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoveTargetDto"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoveSourceDto"
+            }
+          }
+        }
+      },
+      "MoveSourceDto": {
+        "required": [
+          "tier",
+          "location",
+          "blobs",
+          "bytes"
+        ],
+        "type": "object",
+        "properties": {
+          "tier": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "blobs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MoveStatus": {
+        "enum": [
+          "Running",
+          "Paused",
+          "Completed",
+          "Cancelled",
+          "Failed"
+        ],
+        "type": "string"
+      },
+      "MoveTargetDto": {
+        "required": [
+          "tier",
+          "location",
+          "blobs",
+          "bytes"
+        ],
+        "type": "object",
+        "properties": {
+          "tier": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "blobs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -4529,6 +4890,24 @@
             "items": {
               "$ref": "#/components/schemas/ShareLinkDto"
             }
+          }
+        }
+      },
+      "StartMoveRequest": {
+        "required": [
+          "source",
+          "keepOldCopies"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "keepOldCopies": {
+            "type": "boolean"
           }
         }
       },
