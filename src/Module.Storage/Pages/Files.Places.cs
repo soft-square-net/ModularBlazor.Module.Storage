@@ -111,6 +111,19 @@ public partial class Files
         string? folder = request.TryGetProperty("folder", out var f) && PlaceIds.Unwrap(Text(f, "id")) is { } fid ? fid.Id : null;
         var args = request.TryGetProperty("args", out var a) ? a.Clone() : (JsonElement?)null;
         var result = await api.CommandAsync(new PlaceCommandRequest(raw, folder, refs, args));
+        // The provider needs an answer from the user first (a folder, a reason): its dialog, then the same command again with the answer.
+        for (var asked = 0; result.Ask is { } ask && asked < 3; asked++)
+        {
+            DialogResult answer;
+            try { answer = await Dialogs.ShowAsync(ask.Dialog, ask.Parameters, ask.Title is null ? null : new DialogOptions { Title = ask.Title }); }
+            catch (ModuleDialogException ex)
+            {
+                await MudTail.ToastAsync(ex.Message, "error");
+                return null;
+            }
+            if (answer.Canceled) return null;
+            result = await api.CommandAsync(new PlaceCommandRequest(raw, folder, refs, answer.Data));
+        }
         if (result.Open is { Length: > 0 } url) await Js.InvokeVoidAsync("open", Absolute(url), "_blank", "noopener");
         if (result.Toast is { } toast) await MudTail.ToastAsync(toast.Text, toast.Kind ?? "info");
         return result.Refresh == true ? new { refresh = true } : null;

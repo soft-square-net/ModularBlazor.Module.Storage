@@ -41,7 +41,13 @@ public sealed record PlaceCommandRequest(string Command, string? FolderId, IRead
 /// What a command did: <see cref="Open"/> a link in a new window (a presigned download), a <see cref="Toast"/>, refresh the
 /// folder.
 /// </summary>
-public sealed record PlaceCommandResult(bool? Refresh, string? Open, PlaceToast? Toast);
+public sealed record PlaceCommandResult(bool? Refresh, string? Open, PlaceToast? Toast, PlaceAsk? Ask = null);
+
+/// <summary>
+/// The command needs the user first (a folder to choose, a reason to write): open this module dialog; when it closes with a result,
+/// the same command is sent again with the dialog's data as <c>args</c>. Cancelled: nothing more happens.
+/// </summary>
+public sealed record PlaceAsk(string Dialog, JsonElement? Parameters, string? Title);
 
 public sealed record PlaceToast(string Text, string? Kind);
 

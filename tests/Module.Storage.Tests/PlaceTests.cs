@@ -170,4 +170,22 @@ public sealed class PlaceTests
         fake.Calls.Single().Body!.ShouldContain("\"command\":\"download\"");
         fake.Calls.Single().Body!.ShouldContain("\"id\":\"a:1\"");
     }
+
+    [Fact]
+    public async Task A_command_may_ask_the_user_first_and_is_sent_again_with_the_answer()
+    {
+        var calls = 0;
+        var fake = new Fake(_ => Json(HttpStatusCode.OK, ++calls == 1
+            ? """{"ask":{"dialog":"Module.Storage/pick-folder","parameters":{"rights":"create"},"title":"Choose a folder"}}"""
+            : """{"refresh":true}"""));
+        var api = Api(fake);
+
+        var first = await api.CommandAsync(new PlaceCommandRequest("use-in-post", null, [new("a:1", "x.png", "file")], null));
+        first.Ask!.Dialog.ShouldBe("Module.Storage/pick-folder");
+        first.Ask.Parameters!.Value.GetProperty("rights").GetString().ShouldBe("create");
+
+        var again = await api.CommandAsync(new PlaceCommandRequest("use-in-post", null, [new("a:1", "x.png", "file")], JsonDocument.Parse("""{"id":"f1"}""").RootElement));
+        again.Refresh.ShouldBe(true);
+        fake.Calls[1].Body!.ShouldContain("\"args\":{\"id\":\"f1\"}");
+    }
 }
