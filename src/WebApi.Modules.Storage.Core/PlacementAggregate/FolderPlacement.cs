@@ -30,6 +30,9 @@ public sealed class FolderPlacement : AggregateRoot<Guid>, ITenantOwned
     public string? ArchiveConnection { get; private set; }
     public string? ArchiveBucket { get; private set; }
     public string? ArchivePrefix { get; private set; }
+    public string? DeepConnection { get; private set; }
+    public string? DeepBucket { get; private set; }
+    public string? DeepPrefix { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public string UpdatedBy { get; private set; } = "";
     /// <summary>Concurrency token: a changed placement and a blob written under it never both win.</summary>
@@ -58,7 +61,8 @@ public sealed class FolderPlacement : AggregateRoot<Guid>, ITenantOwned
         if (tier == StorageTier.Hot) throw new DomainException("The Hot tier is the placement itself.");
         var (c, b, p) = Parts(connection, bucket, prefix);
         if (tier == StorageTier.Cool) (CoolConnection, CoolBucket, CoolPrefix) = (c, b, p);
-        else (ArchiveConnection, ArchiveBucket, ArchivePrefix) = (c, b, p);
+        else if (tier == StorageTier.Archive) (ArchiveConnection, ArchiveBucket, ArchivePrefix) = (c, b, p);
+        else (DeepConnection, DeepBucket, DeepPrefix) = (c, b, p);
         Touch(by, now);
     }
 

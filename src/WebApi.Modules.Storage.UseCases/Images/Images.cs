@@ -101,6 +101,7 @@ public sealed class ImageSources(IStorageStore store, IBlobStores stores, IImage
         var blob = (await store.BlobsAsync([version.BlobKey], ct)).FirstOrDefault();
         if (blob is null || blob.Scan != ScanStatus.Clean || blob.Thumbnail == ThumbnailState.Failed || version.Size > options.Value.ThumbnailMaxBytes)
             return Result<Source>.NotFound("Not an image that can be resized.");
+        if (blob.RestoreRequired && !await store.HasReadableRestoreAsync(blob.Id, DateTimeOffset.UtcNow, ct)) return RestoreRequired.Of<Source>(item.Name);
         if (blob.Width is { } width && blob.Height is { } height) return new Source(item, version, blob, new ImageSize(width, height));
 
         var content = await stores.Get(blob.Location ?? "").OpenAsync(blob.Id, ct);

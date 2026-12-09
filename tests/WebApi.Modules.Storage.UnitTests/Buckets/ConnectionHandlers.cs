@@ -272,7 +272,7 @@ public sealed class ConnectionHandlers
         var own = PlacementSetting.Create("root", Tree.Now);
         own.Set("archive-hot", "archive-hot-bucket", null, 7, "root", Tree.Now);
         _f.Store.PlacementSettingAsync(Arg.Any<CancellationToken>()).Returns(own);
-        var handler = new AttachConnectionHandler(_f.Store, _admin, _f.Tenant, Audit, _f.Clock, _sender);
+        var handler = new AttachConnectionHandler(_f.Store, _admin, _f.Tenant, Audit, _f.Clock, _sender, _f.Stores);
 
         (await handler.Handle(new AttachConnectionCommand(StorageTier.Cool, "ARCHIVE-HOT", "archive-cool", "c/"), Ct)).IsSuccess.ShouldBeTrue();
 
@@ -288,7 +288,7 @@ public sealed class ConnectionHandlers
     [Fact]
     public async Task AttachingNeedsABucketThatExists()
     {
-        var handler = new AttachConnectionHandler(_f.Store, _admin, _f.Tenant, Audit, _f.Clock, _sender);
+        var handler = new AttachConnectionHandler(_f.Store, _admin, _f.Tenant, Audit, _f.Clock, _sender, _f.Stores);
         (await handler.Handle(new AttachConnectionCommand(StorageTier.Hot, "archive-hot", null, null), Ct)).Status.ShouldBe(ResultStatus.Invalid);
         _admin.ExistsAsync("archive-hot", "nope-bucket", Arg.Any<CancellationToken>()).Returns(Result<bool>.Success(false));
         (await handler.Handle(new AttachConnectionCommand(StorageTier.Hot, "archive-hot", "nope-bucket", null), Ct)).Status.ShouldBe(ResultStatus.Invalid);

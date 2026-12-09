@@ -50,6 +50,7 @@ public sealed class CreateCollectionHandler(IStorageStore store, StorageCaller c
                 var placement = FolderPlacement.Create(collection.Id, spec.Connection, spec.Bucket, spec.Prefix, by, now);
                 placement.SetTier(Core.BlobAggregate.StorageTier.Cool, spec.CoolConnection, spec.CoolBucket, spec.CoolPrefix, by, now);
                 placement.SetTier(Core.BlobAggregate.StorageTier.Archive, spec.ArchiveConnection, spec.ArchiveBucket, spec.ArchivePrefix, by, now);
+                placement.SetTier(Core.BlobAggregate.StorageTier.Deep, spec.DeepConnection, spec.DeepBucket, spec.DeepPrefix, by, now);
                 store.Add(placement);
             }
         }

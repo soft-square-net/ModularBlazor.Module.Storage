@@ -221,7 +221,7 @@ public sealed class DeleteConnectionHandler(IStorageStore store, ITenantContext 
         if (setting is null) return Result.NotFound($"This tenant has no connection '{command.Name}' of its own.");
         var own = await store.PlacementSettingAsync(ct);
         var named = (string? n) => n is not null && n.Equals(setting.Name, StringComparison.OrdinalIgnoreCase);
-        if (own is not null && (named(own.Connection) || named(own.CoolConnection) || named(own.ArchiveConnection)))
+        if (own is not null && (named(own.Connection) || named(own.CoolConnection) || named(own.ArchiveConnection) || named(own.DeepConnection)))
             return Result.Conflict("New files go through this connection: point the placement elsewhere first.");
         if (await store.AnyFolderPlacementUsesConnectionAsync(setting.Name, ct))
             return Result.Conflict("A folder (a collection) is placed on this connection: point it elsewhere first.");
@@ -279,7 +279,8 @@ public sealed class CreateBucketWithOptionsHandler(IBucketAdmin admin, IStorageS
 /// <summary>Where a tier's new files go: the connection, a bucket (that exists) and a prefix. Empty connection: back to the host's setting for that tier.</summary>
 public sealed record AttachConnectionCommand(StorageTier Tier, string? Connection, string? Bucket, string? Prefix) : ICommand<Result<PlacementDto>>;
 
-public sealed class AttachConnectionHandler(IStorageStore store, IBucketAdmin admin, ITenantContext tenant, BucketAudit audit, TimeProvider clock, ISender sender)
+public sealed class AttachConnectionHandler(IStorageStore store, IBucketAdmin admin, ITenantContext tenant, BucketAudit audit, TimeProvider clock, ISender sender,
+    Blobs.IBlobStores stores)
     : ICommandHandler<AttachConnectionCommand, Result<PlacementDto>>
 {
     public async ValueTask<Result<PlacementDto>> Handle(AttachConnectionCommand command, CancellationToken ct)
@@ -293,6 +294,8 @@ public sealed class AttachConnectionHandler(IStorageStore store, IBucketAdmin ad
             if (known is null) return ConnectionGuard.Invalid<PlacementDto>($"There is no connection '{connection}'.");
             connection = known.Name;
             if (known.Kind != "S3") return ConnectionGuard.Invalid<PlacementDto>("Only an S3 connection is attached here.");
+            if (Core.CostAggregate.ProviderTiers.Problem(stores.ProviderOf(connection), command.Tier, stores.StorageClassOf(connection)) is { } tierProblem)
+                return ConnectionGuard.Invalid<PlacementDto>(tierProblem);
             if (bucket is null) return ConnectionGuard.Invalid<PlacementDto>("Choose a bucket of this connection.");
             if (BucketNames.Problem(bucket) is { } problem) return ConnectionGuard.Invalid<PlacementDto>(problem);
             var exists = await admin.ExistsAsync(connection, bucket, ct);
@@ -336,5 +339,5 @@ public sealed class AttachConnectionHandler(IStorageStore store, IBucketAdmin ad
 
     private static string Describe(PlacementSetting? own) => own is null
         ? "(host settings)"
-        : $"hot {own.Connection ?? "*"}|{own.Bucket ?? "*"}|{own.Prefix ?? "*"}, cool {own.CoolConnection ?? "*"}|{own.CoolBucket ?? "*"}|{own.CoolPrefix ?? "*"}, archive {own.ArchiveConnection ?? "*"}|{own.ArchiveBucket ?? "*"}|{own.ArchivePrefix ?? "*"}";
+        : $"hot {own.Connection ?? "*"}|{own.Bucket ?? "*"}|{own.Prefix ?? "*"}, cool {own.CoolConnection ?? "*"}|{own.CoolBucket ?? "*"}|{own.CoolPrefix ?? "*"}, archive {own.ArchiveConnection ?? "*"}|{own.ArchiveBucket ?? "*"}|{own.ArchivePrefix ?? "*"}, deep {own.DeepConnection ?? "*"}|{own.DeepBucket ?? "*"}|{own.DeepPrefix ?? "*"}";
 }

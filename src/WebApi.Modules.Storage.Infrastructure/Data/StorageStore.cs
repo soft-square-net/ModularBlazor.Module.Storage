@@ -10,6 +10,7 @@ using soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.OfficeAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.RestoreAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ShareAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.AccessControl;
 using soft.square.net.WebApi.Modules.Storage.Core.UploadAggregate;
@@ -209,6 +210,7 @@ internal sealed class StorageStore(StorageDbContext db) : IStorageStore
     {
         StorageTier.Cool => await db.Set<FolderPlacement>().AnyAsync(p => p.CoolBucket != null || p.CoolConnection != null, ct),
         StorageTier.Archive => await db.Set<FolderPlacement>().AnyAsync(p => p.ArchiveBucket != null || p.ArchiveConnection != null, ct),
+        StorageTier.Deep => await db.Set<FolderPlacement>().AnyAsync(p => p.DeepBucket != null || p.DeepConnection != null, ct),
         _ => await db.Set<FolderPlacement>().AnyAsync(ct)
     };
 
@@ -216,14 +218,42 @@ internal sealed class StorageStore(StorageDbContext db) : IStorageStore
     {
         var name = connection.Trim().ToLower();
         return await db.Set<FolderPlacement>().AnyAsync(p => p.Connection.ToLower() == name
-            || p.CoolConnection != null && p.CoolConnection.ToLower() == name || p.ArchiveConnection != null && p.ArchiveConnection.ToLower() == name, ct);
+            || p.CoolConnection != null && p.CoolConnection.ToLower() == name || p.ArchiveConnection != null && p.ArchiveConnection.ToLower() == name
+            || p.DeepConnection != null && p.DeepConnection.ToLower() == name, ct);
     }
 
+    public Task<bool> HasReadableRestoreAsync(string blobKey, DateTimeOffset now, CancellationToken ct) =>
+        db.RestoreRequests.AsNoTracking().AnyAsync(r => r.BlobKey == blobKey && r.Status == RestoreStatus.Ready && r.AvailableUntil > now, ct);
+
+    public Task<RestoreRequest?> RestoreAsync(Guid id, CancellationToken ct) => db.RestoreRequests.FirstOrDefaultAsync(r => r.Id == id, ct);
+
+    public async Task<IReadOnlyList<RestoreRequest>> RestoresAsync(string? by, bool activeOnly, int take, CancellationToken ct)
+    {
+        var requests = db.RestoreRequests.AsNoTracking().AsQueryable();
+        if (by is not null) requests = requests.Where(r => r.RequestedBy == by);
+        if (activeOnly) requests = requests.Where(r => r.Status == RestoreStatus.Requested || r.Status == RestoreStatus.InProgress || r.Status == RestoreStatus.Ready);
+        return await requests.OrderByDescending(r => r.RequestedAt).Take(take).ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<RestoreRequest>> ActiveRestoresOfBlobAsync(string blobKey, CancellationToken ct) =>
+        await db.RestoreRequests.Where(r => r.BlobKey == blobKey
+            && (r.Status == RestoreStatus.Requested || r.Status == RestoreStatus.InProgress || r.Status == RestoreStatus.Ready)).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<RestoreRequest>> RestoresDueAsync(DateTimeOffset now, DateTimeOffset pollBefore, int take, CancellationToken ct) =>
+        await db.RestoreRequests.Where(r => r.Status == RestoreStatus.Requested
+                || r.Status == RestoreStatus.InProgress && (r.LastCheckedAt == null || r.LastCheckedAt < pollBefore)
+                || r.Status == RestoreStatus.Ready && (r.AvailableUntil == null || r.AvailableUntil <= now)
+                || r.Status == RestoreStatus.Ready && r.NotifiedAt == null)
+            .OrderBy(r => r.RequestedAt).Take(take).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<RestoreRequest>> RestoresStartedAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct) =>
+        await db.RestoreRequests.AsNoTracking().Where(r => r.StartedAt >= from && r.StartedAt < to).ToListAsync(ct);
+
     public async Task<IReadOnlyList<Blob>> BlobsToHashAsync(int take, CancellationToken ct) =>
-        await db.Blobs.Where(b => b.Sha256 == null && b.FixityError == null && b.References > 0).OrderBy(b => b.CreatedAt).Take(take).ToListAsync(ct);
+        await db.Blobs.Where(b => b.Sha256 == null && b.FixityError == null && b.References > 0 && !b.RestoreRequired).OrderBy(b => b.CreatedAt).Take(take).ToListAsync(ct);
 
     public async Task<IReadOnlyList<Blob>> BlobsToVerifyAsync(DateTimeOffset before, int take, CancellationToken ct) =>
-        await db.Blobs.Where(b => b.Sha256 != null && b.References > 0 && (b.FixityCheckedAt == null || b.FixityCheckedAt < before))
+        await db.Blobs.Where(b => b.Sha256 != null && b.References > 0 && !b.RestoreRequired && (b.FixityCheckedAt == null || b.FixityCheckedAt < before))
             .OrderBy(b => b.FixityCheckedAt).ThenBy(b => b.CreatedAt).Take(take).ToListAsync(ct);
 
     public async Task<FixityCounts> FixityCountsAsync(CancellationToken ct)
@@ -255,7 +285,7 @@ internal sealed class StorageStore(StorageDbContext db) : IStorageStore
     {
         var at = location.Length == 0 ? null : location;
         // Blobs written under a folder's own placement (a collection) are where that placement says: not this tenant move's.
-        return db.Blobs.Where(b => b.Tier == tier && b.TargetTier == null && b.References > 0 && b.PlacementId == null && b.Location != at);
+        return db.Blobs.Where(b => b.Tier == tier && b.TargetTier == null && b.References > 0 && b.PlacementId == null && !b.RestoreRequired && b.Location != at);
     }
 
     public async Task<IReadOnlyList<BlobsAt>> BlobsOutsideAsync(StorageTier tier, string location, CancellationToken ct) =>

@@ -2344,6 +2344,272 @@
         }
       }
     },
+    "/api/storage/restores": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Asks for a Deep-tier file version to be restored: the provider makes a temporary copy (minutes to two days), available for a number of days; the requester is told when it is ready. The same requester asking again for the same bytes gets the request already there.",
+        "operationId": "Storage_RequestRestore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Restore requests, newest first: the caller's own, or everybody's with all=true (storage.lifecycle or storage.admin). Each has its status, when it is ready, until when it is available, and an estimated cost from the price table.",
+        "operationId": "Storage_GetRestores",
+        "parameters": [
+          {
+            "name": "all",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "activeOnly",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RestoreDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/restores/{id}": {
+      "delete": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Withdraws a restore that is not ready yet (its requester, or storage.lifecycle). A restore the provider has begun runs on.",
+        "operationId": "Storage_CancelRestore",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/storage/admin/costs": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The month's estimated storage cost (month is yyyy-MM; by is tenant, unit or collection): GB-months per tier and provider from the daily usage snapshots times the price table, plus the month's restores. Estimates, and placeholders unless the tenant entered its prices.",
+        "operationId": "Storage_GetCostReport",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "by",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostReportDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/costs/snapshot": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Takes today's usage snapshot now (the processor takes one a day); answers whether one was taken.",
+        "operationId": "Storage_TakeUsageSnapshot",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/prices": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The price table: a row per provider kind and tier, the tenant's own over placeholders (marked), per GB and month and per restored GB.",
+        "operationId": "Storage_GetPrices",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceTableDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Saves rows of the price table (storage.admin); one currency for the whole table.",
+        "operationId": "Storage_SetPrices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPricesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceTableDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/admin/prices/{provider}/{tier}": {
+      "delete": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Puts a provider's tier back to its placeholder price (storage.admin).",
+        "operationId": "Storage_ResetPrice",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StorageTier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceTableDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/providers/tiers": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The tiers each kind of provider (Amazon S3, MinIO, other S3-compatible, the local disk) offers: its storage classes, and whether the Deep tier needs a restore.",
+        "operationId": "Storage_GetProviderTiers",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderTiersDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/items/{id}/withdraw": {
       "post": {
         "tags": [
@@ -4538,6 +4804,116 @@
           }
         }
       },
+      "CostLineDto": {
+        "required": [
+          "scopeId",
+          "label",
+          "tiers",
+          "storage",
+          "restores",
+          "restoredGb",
+          "restore",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "scopeId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierCostDto"
+            }
+          },
+          "storage": {
+            "type": "number",
+            "format": "double"
+          },
+          "restores": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "restoredGb": {
+            "type": "number",
+            "format": "double"
+          },
+          "restore": {
+            "type": "number",
+            "format": "double"
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "CostReportDto": {
+        "required": [
+          "month",
+          "by",
+          "currency",
+          "pricesArePlaceholders",
+          "notice",
+          "daysCovered",
+          "daysInMonth",
+          "total",
+          "lines",
+          "unpriced",
+          "notes"
+        ],
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "pricesArePlaceholders": {
+            "type": "boolean"
+          },
+          "notice": {
+            "type": "string"
+          },
+          "daysCovered": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "daysInMonth": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CostLineDto"
+            }
+          },
+          "unpriced": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "CreateBucketRequest": {
         "required": [
           "name"
@@ -5004,6 +5380,16 @@
                 "$ref": "#/components/schemas/StorageTier"
               }
             ]
+          },
+          "restoreRequired": {
+            "type": "boolean"
+          },
+          "restoredUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -5181,6 +5567,24 @@
           },
           "updatedBy": {
             "type": "string"
+          },
+          "deepConnection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deepBucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deepPrefix": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -5238,6 +5642,24 @@
             ]
           },
           "archivePrefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deepConnection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deepBucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deepPrefix": {
             "type": [
               "null",
               "string"
@@ -6239,6 +6661,24 @@
               "null",
               "string"
             ]
+          },
+          "deepConnection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deepBucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deepPrefix": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -6376,6 +6816,158 @@
               "null",
               "string"
             ]
+          },
+          "deepLocation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PriceDto": {
+        "required": [
+          "provider",
+          "tier",
+          "storagePerGbMonth",
+          "restoreBulkPerGb",
+          "restoreStandardPerGb",
+          "restoreExpeditedPerGb",
+          "restoreRequestsPer1000",
+          "note",
+          "isPlaceholder",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/StorageTier"
+          },
+          "storagePerGbMonth": {
+            "type": "number",
+            "format": "double"
+          },
+          "restoreBulkPerGb": {
+            "type": "number",
+            "format": "double"
+          },
+          "restoreStandardPerGb": {
+            "type": "number",
+            "format": "double"
+          },
+          "restoreExpeditedPerGb": {
+            "type": "number",
+            "format": "double"
+          },
+          "restoreRequestsPer1000": {
+            "type": "number",
+            "format": "double"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isPlaceholder": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PriceInput": {
+        "required": [
+          "provider",
+          "tier",
+          "storagePerGbMonth",
+          "restoreBulkPerGb",
+          "restoreStandardPerGb",
+          "restoreExpeditedPerGb",
+          "restoreRequestsPer1000",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/StorageTier"
+          },
+          "storagePerGbMonth": {
+            "type": "number",
+            "format": "double"
+          },
+          "restoreBulkPerGb": {
+            "type": "number",
+            "format": "double"
+          },
+          "restoreStandardPerGb": {
+            "type": "number",
+            "format": "double"
+          },
+          "restoreExpeditedPerGb": {
+            "type": "number",
+            "format": "double"
+          },
+          "restoreRequestsPer1000": {
+            "type": "number",
+            "format": "double"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PriceTableDto": {
+        "required": [
+          "currency",
+          "anyPlaceholder",
+          "notice",
+          "prices",
+          "providers"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "anyPlaceholder": {
+            "type": "boolean"
+          },
+          "notice": {
+            "type": "string"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceDto"
+            }
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderTiersDto"
+            }
           }
         }
       },
@@ -6444,6 +7036,24 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ProviderTiersDto": {
+        "required": [
+          "provider",
+          "tiers"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierOptionDto"
+            }
           }
         }
       },
@@ -6857,6 +7467,165 @@
           }
         }
       },
+      "RequestRestoreRequest": {
+        "required": [
+          "itemId",
+          "version",
+          "speed",
+          "days",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "speed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestoreSpeed"
+              }
+            ]
+          },
+          "days": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RestoreDto": {
+        "required": [
+          "id",
+          "itemId",
+          "version",
+          "fileName",
+          "status",
+          "speed",
+          "days",
+          "size",
+          "requestedBy",
+          "requestedAt",
+          "startedAt",
+          "readyAt",
+          "availableUntil",
+          "reason",
+          "detail",
+          "estimatedCost",
+          "currency",
+          "estimateIsPlaceholder"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fileName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/RestoreStatus"
+          },
+          "speed": {
+            "$ref": "#/components/schemas/RestoreSpeed"
+          },
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "readyAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "availableUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "estimatedCost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "currency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "estimateIsPlaceholder": {
+            "type": "boolean"
+          }
+        }
+      },
       "RestoreItemsCommand": {
         "required": [
           "ids"
@@ -6871,6 +7640,25 @@
             }
           }
         }
+      },
+      "RestoreSpeed": {
+        "enum": [
+          "Bulk",
+          "Standard",
+          "Expedited"
+        ],
+        "type": "string"
+      },
+      "RestoreStatus": {
+        "enum": [
+          "Requested",
+          "InProgress",
+          "Ready",
+          "Expired",
+          "Failed",
+          "Cancelled"
+        ],
+        "type": "string"
       },
       "Result": {
         "type": "object",
@@ -7080,6 +7868,24 @@
               "integer"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "SetPricesRequest": {
+        "required": [
+          "currency",
+          "prices"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceInput"
+            }
           }
         }
       },
@@ -7585,7 +8391,8 @@
         "enum": [
           "Hot",
           "Cool",
-          "Archive"
+          "Archive",
+          "Deep"
         ],
         "type": "string"
       },
@@ -7685,6 +8492,61 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "TierCostDto": {
+        "required": [
+          "tier",
+          "provider",
+          "averageGb",
+          "cost",
+          "priced"
+        ],
+        "type": "object",
+        "properties": {
+          "tier": {
+            "$ref": "#/components/schemas/StorageTier"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "averageGb": {
+            "type": "number",
+            "format": "double"
+          },
+          "cost": {
+            "type": "number",
+            "format": "double"
+          },
+          "priced": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TierOptionDto": {
+        "required": [
+          "tier",
+          "classes",
+          "needsRestore",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "tier": {
+            "$ref": "#/components/schemas/StorageTier"
+          },
+          "classes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "needsRestore": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
           }
         }
       },

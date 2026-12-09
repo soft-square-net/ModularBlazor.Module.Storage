@@ -34,7 +34,9 @@ public static class StoragePlacements
             Cool = own.CoolConnection is null && own.CoolBucket is null ? host.Cool
                 : new TierPlacement { Connection = own.CoolConnection ?? host.Cool?.Connection, Bucket = own.CoolBucket, Prefix = own.CoolPrefix },
             Archive = own.ArchiveConnection is null && own.ArchiveBucket is null ? host.Archive
-                : new TierPlacement { Connection = own.ArchiveConnection ?? host.Archive?.Connection, Bucket = own.ArchiveBucket, Prefix = own.ArchivePrefix }
+                : new TierPlacement { Connection = own.ArchiveConnection ?? host.Archive?.Connection, Bucket = own.ArchiveBucket, Prefix = own.ArchivePrefix },
+            Deep = own.DeepConnection is null && own.DeepBucket is null ? host.Deep
+                : new TierPlacement { Connection = own.DeepConnection ?? host.Deep?.Connection, Bucket = own.DeepBucket, Prefix = own.DeepPrefix }
         };
     }
 }

@@ -68,6 +68,11 @@ public sealed class StorageOptions
     /// <summary>Export tickets and imports by ticket (section "Storage:Exchange").</summary>
     public ExchangeSettings Exchange { get; set; } = new();
 
+    /// <summary>Restore requests for the Deep tier, and the cost report (section "Storage:Restore", "Storage:Costs").</summary>
+    public RestoreSettings Restore { get; set; } = new();
+
+    public CostSettings Costs { get; set; } = new();
+
     /// <summary>The office editor (section "Storage:Office"): Collabora Online over WOPI, off until its address is set.</summary>
     public OfficeSettings Office { get; set; } = new();
 
@@ -122,6 +127,9 @@ public sealed class BlobPlacement
     /// <summary>Where the Archive tier's blobs go (section "...:Archive"); none: files cannot be moved to Archive.</summary>
     public TierPlacement? Archive { get; set; }
 
+    /// <summary>Where the Deep tier's blobs go (section "...:Deep"), on a connection whose storage class is GLACIER or DEEP_ARCHIVE (restore needed) or a cheap place read at once; none: files cannot be moved to Deep.</summary>
+    public TierPlacement? Deep { get; set; }
+
     /// <summary>The quota in bytes, or null for none.</summary>
     public long? Limit => Quota is > 0 ? Quota : null;
 
@@ -134,6 +142,7 @@ public sealed class BlobPlacement
         Core.BlobAggregate.StorageTier.Hot => Blobs.BlobLocations.Of(this),
         Core.BlobAggregate.StorageTier.Cool => Cool is { } cool ? Blobs.BlobLocations.Of(cool.AsPlacement()) : null,
         Core.BlobAggregate.StorageTier.Archive => Archive is { } archive ? Blobs.BlobLocations.Of(archive.AsPlacement()) : null,
+        Core.BlobAggregate.StorageTier.Deep => Deep is { } deep ? Blobs.BlobLocations.Of(deep.AsPlacement()) : null,
         _ => null
     };
 }
@@ -206,6 +215,38 @@ public sealed class FixitySettings
 
     /// <summary>Bytes read in one round at most (the round stops after the blob that passes it), so a round never saturates the store.</summary>
     public long MaxBytesPerRound { get; set; } = 1024L * 1024 * 1024;
+}
+
+/// <summary>Section "Storage:Restore": restores of Deep-tier files (S3 GLACIER / DEEP_ARCHIVE).</summary>
+public sealed class RestoreSettings
+{
+    /// <summary>How many days a restored copy stays available when the request does not say (default 7).</summary>
+    public int DefaultDays { get; set; } = 7;
+
+    /// <summary>The most days a request may ask for (default 30).</summary>
+    public int MaxDays { get; set; } = 30;
+
+    /// <summary>The speed used when a request names none (Bulk is the cheapest; default Standard).</summary>
+    public Core.RestoreAggregate.RestoreSpeed DefaultSpeed { get; set; } = Core.RestoreAggregate.RestoreSpeed.Standard;
+
+    /// <summary>Whether Expedited may be asked for (it costs the most; default off).</summary>
+    public bool AllowExpedited { get; set; }
+
+    /// <summary>How often the processor asks the provider whether a restore under way is ready (default 10 minutes).</summary>
+    public TimeSpan PollInterval { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>Requests handled in one round at most.</summary>
+    public int Batch { get; set; } = 20;
+}
+
+/// <summary>Section "Storage:Costs": the usage snapshots behind the monthly cost report.</summary>
+public sealed class CostSettings
+{
+    /// <summary>Whether the processor takes a snapshot of every scope's bytes per tier once a day (default on). The report needs them.</summary>
+    public bool Snapshots { get; set; } = true;
+
+    /// <summary>Days of snapshots kept (default 800, a little over two years).</summary>
+    public int KeepDays { get; set; } = 800;
 }
 
 /// <summary>Section "Storage:Exchange": the tickets that carry a file version from one tenant to another, and the imports that redeem them.</summary>

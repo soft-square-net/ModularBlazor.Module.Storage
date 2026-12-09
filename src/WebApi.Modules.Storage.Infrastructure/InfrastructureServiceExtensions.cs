@@ -28,6 +28,7 @@ public static class InfrastructureServiceExtensions
         services.AddIntegrationEvents<StorageDbContext>(o => o.Source = "storage");
         services.AddScoped<IStorageStore, StorageStore>();
         services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Quotas.IQuotaStore, Quotas.QuotaStore>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Costs.ICostStore, Costs.CostStore>();
         services.AddHttpContextAccessor();
         services.AddMemoryCache();
         services.AddHttpClient(Quotas.OrganizationUnitTree.ClientName, client => client.Timeout = TimeSpan.FromSeconds(10));

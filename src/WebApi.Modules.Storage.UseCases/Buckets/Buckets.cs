@@ -134,6 +134,9 @@ public sealed record OwnPlacementDto(string? Connection, string? Bucket, string?
     public string? ArchiveConnection { get; init; }
     public string? ArchiveBucket { get; init; }
     public string? ArchivePrefix { get; init; }
+    public string? DeepConnection { get; init; }
+    public string? DeepBucket { get; init; }
+    public string? DeepPrefix { get; init; }
 }
 
 /// <summary>
@@ -146,6 +149,7 @@ public sealed record PlacementDto(string TenantId, string Connection, string Con
     /// <summary>Where the Cool and Archive tiers write, when they are set (the tenant's own or the host's): connection|bucket|prefix.</summary>
     public string? CoolLocation { get; init; }
     public string? ArchiveLocation { get; init; }
+    public string? DeepLocation { get; init; }
 }
 
 public sealed record GetPlacementQuery : IQuery<Result<PlacementDto>>;
@@ -167,11 +171,13 @@ public sealed class GetPlacementHandler(IStorageStore store, ITenantContext tena
             own is null ? null : new OwnPlacementDto(own.Connection, own.Bucket, own.Prefix, own.Quota, own.UpdatedAt, own.UpdatedBy)
             {
                 CoolConnection = own.CoolConnection, CoolBucket = own.CoolBucket, CoolPrefix = own.CoolPrefix,
-                ArchiveConnection = own.ArchiveConnection, ArchiveBucket = own.ArchiveBucket, ArchivePrefix = own.ArchivePrefix
+                ArchiveConnection = own.ArchiveConnection, ArchiveBucket = own.ArchiveBucket, ArchivePrefix = own.ArchivePrefix,
+                DeepConnection = own.DeepConnection, DeepBucket = own.DeepBucket, DeepPrefix = own.DeepPrefix
             })
         {
             CoolLocation = placement.LocationOf(Core.BlobAggregate.StorageTier.Cool),
-            ArchiveLocation = placement.LocationOf(Core.BlobAggregate.StorageTier.Archive)
+            ArchiveLocation = placement.LocationOf(Core.BlobAggregate.StorageTier.Archive),
+            DeepLocation = placement.LocationOf(Core.BlobAggregate.StorageTier.Deep)
         };
     }
 }

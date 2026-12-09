@@ -33,6 +33,24 @@ public static class Gone
     public static bool Is(Ardalis.Result.IResult result) => result.Status == ResultStatus.Error && result.Errors.Contains(Marker);
 }
 
+/// <summary>
+/// A Deep-tier file whose bytes must be restored before they are read: <c>409 Conflict</c> with the problem's <c>code</c> extension
+/// <c>restore-required</c>; the client offers "Request restore". An error result carrying <see cref="Marker"/> (left out of the detail).
+/// </summary>
+public static class RestoreRequired
+{
+    public const string Marker = "[storage:restore-required]";
+    public const string Code = "restore-required";
+
+    public static string Message(string name) => $"'{name}' is in the Deep tier and must be restored before it can be opened: request a restore.";
+
+    public static Result<T> Of<T>(string name) => Result<T>.Conflict(Message(name), Marker);
+
+    public static Result Of(string name) => Result.Conflict(Message(name), Marker);
+
+    public static bool Is(Ardalis.Result.IResult result) => result.Status == ResultStatus.Conflict && result.Errors.Contains(Marker);
+}
+
 /// <summary>Messages shared by the use cases (English; the client module translates what it shows).</summary>
 public static class StorageMessages
 {

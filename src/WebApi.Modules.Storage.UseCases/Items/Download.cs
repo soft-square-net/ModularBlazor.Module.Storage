@@ -1,4 +1,5 @@
 using soft.square.net.WebApi.Contracts.Tenancy;
+using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Access;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
 
@@ -74,13 +75,22 @@ internal static class FileVersions
     /// never when the version is withdrawn (410 Gone), not while the virus scanner has not passed them, never when it
     /// found something (the blob's verdict covers every copy).
     /// </summary>
-    public static async Task<Result> SafeAsync(IStorageStore store, Item item, FileVersion version, CancellationToken ct)
+    public static async Task<Result> SafeAsync(IStorageStore store, Item item, FileVersion version, CancellationToken ct, bool withRestore = true, DateTimeOffset? at = null)
     {
+        var now = at ?? DateTimeOffset.UtcNow;
         if (item.IsWithdrawn(version.Number)) return Gone.Of(item.Name);
         var blob = (await store.BlobsAsync([version.BlobKey], ct)).FirstOrDefault();
         var scan = blob?.Scan ?? ScanStatus.Clean;
-        return scan == ScanStatus.Clean ? Result.Success() : Result.Conflict(NotSafe(item.Name, scan, blob?.Threat));
+        if (scan != ScanStatus.Clean) return Result.Conflict(NotSafe(item.Name, scan, blob?.Threat));
+        return withRestore ? await RestoredAsync(store, item, blob, now, ct) : Result.Success();
     }
+
+    /// <summary>
+    /// A Deep-tier version whose class needs a restore is readable only while a restore request of its blob is ready
+    /// (<see cref="RestoreRequired"/> otherwise); every other blob always is.
+    /// </summary>
+    public static async Task<Result> RestoredAsync(IStorageStore store, Item item, Blob? blob, DateTimeOffset now, CancellationToken ct) =>
+        blob is { RestoreRequired: true } && !await store.HasReadableRestoreAsync(blob.Id, now, ct) ? RestoreRequired.Of(item.Name) : Result.Success();
 
     public static string NotSafe(string name, ScanStatus scan, string? threat) => scan == ScanStatus.Infected
         ? $"'{name}' contains a virus{(threat is null ? "" : $" ({threat})")}; it is quarantined and cannot be opened."

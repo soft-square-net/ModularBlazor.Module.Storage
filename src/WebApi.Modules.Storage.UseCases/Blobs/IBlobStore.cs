@@ -42,4 +42,32 @@ public interface IBlobStore
     /// false (nothing copied) when the provider cannot, and the caller streams instead.
     /// </summary>
     Task<bool> CopyFromAsync(IBlobStore source, string sourceKey, string key, long size, CancellationToken ct) => Task.FromResult(false);
+
+    /// <summary>
+    /// Asks the provider to make an archived object (S3 GLACIER / DEEP_ARCHIVE) readable for <paramref name="days"/> days. A store whose
+    /// objects are always readable (the disk, MinIO, a plain bucket) has nothing to do: the default does nothing, and an object that
+    /// is not archived is not an error on S3 either. A restore already under way is not an error.
+    /// </summary>
+    Task RequestRestoreAsync(string key, int days, Core.RestoreAggregate.RestoreSpeed speed, CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>Whether the object can be read now, and until when a restored copy stays (see <see cref="ObjectRestore"/>).</summary>
+    Task<ObjectRestore> GetRestoreAsync(string key, CancellationToken ct) => Task.FromResult(new ObjectRestore(ObjectRestoreState.NotArchived, null));
 }
+
+/// <summary>Where an object stands with respect to restores.</summary>
+public enum ObjectRestoreState
+{
+    /// <summary>Readable at once (not in an archive class, or the provider has none).</summary>
+    NotArchived,
+    /// <summary>In an archive class and not restored: a read fails until a restore is asked for.</summary>
+    Archived,
+    /// <summary>The provider is restoring it.</summary>
+    InProgress,
+    /// <summary>A restored copy can be read until <see cref="ObjectRestore.Until"/>.</summary>
+    Restored,
+    /// <summary>There is no such object.</summary>
+    Missing
+}
+
+/// <param name="Until">For <see cref="ObjectRestoreState.Restored"/>: when the temporary copy goes (null when the provider does not say).</param>
+public sealed record ObjectRestore(ObjectRestoreState State, DateTimeOffset? Until);
