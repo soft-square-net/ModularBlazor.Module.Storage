@@ -187,6 +187,16 @@ public sealed class PlaceTests
     }
 
     [Fact]
+    public async Task A_command_on_several_files_reads_every_link_to_open()
+    {
+        var fake = new Fake(_ => Json(HttpStatusCode.OK, """{"open":"https://s3.test/a","opens":["https://s3.test/a","https://s3.test/b"]}"""));
+
+        var result = await Api(fake).CommandAsync(new PlaceCommandRequest("open", "c:7", [new("a:1", "a.png", "file"), new("a:2", "b.png", "file")], null));
+
+        result.Opens.ShouldBe(["https://s3.test/a", "https://s3.test/b"]);
+    }
+
+    [Fact]
     public async Task A_command_may_ask_the_user_first_and_is_sent_again_with_the_answer()
     {
         var calls = 0;

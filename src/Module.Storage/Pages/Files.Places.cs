@@ -124,7 +124,9 @@ public partial class Files
             if (answer.Canceled) return null;
             result = await api.CommandAsync(new PlaceCommandRequest(raw, folder, refs, answer.Data));
         }
-        if (result.Open is { Length: > 0 } url) await Js.InvokeVoidAsync("open", Absolute(url), "_blank", "noopener");
+        // Several files: one window each (Opens, which includes the first); a provider that answers only Open gets its one window.
+        var windows = result.Opens is { Count: > 0 } many ? many : result.Open is { Length: > 0 } one ? [one] : [];
+        foreach (var url in windows.Where(u => u.Length > 0)) await Js.InvokeVoidAsync("open", Absolute(url), "_blank", "noopener");
         if (result.Toast is { } toast) await MudTail.ToastAsync(toast.Text, toast.Kind ?? "info");
         return result.Refresh == true ? new { refresh = true } : null;
     }
