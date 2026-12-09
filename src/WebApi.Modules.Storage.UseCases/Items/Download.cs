@@ -32,7 +32,7 @@ public sealed class GetFileContentHandler(ItemAccess access, IStorageStore store
 
 /// <summary>
 /// A short-lived link to download (or, with <see cref="Inline"/>, show) a file: presigned by S3, or signed by the module. The
-/// access lists decide, as for the bytes; a caller that manages the lifecycle (<c>storage.lifecycle</c>, or a Storage admin) needs
+/// access lists decide, as for the bytes; a caller that manages the lifecycle (<c>storage.lifecycle</c>, or a Storage admin) or holds <c>storage.archive-read</c> needs
 /// no list entry, as for an export ticket, and a file that is withdrawn, not clean or waiting for a restore is still refused.
 /// </summary>
 public sealed record GetDownloadLinkQuery(Guid Id, int? Version, bool Inline) : IQuery<Result<DownloadLink>>;
@@ -42,7 +42,7 @@ public sealed class GetDownloadLinkHandler(ItemAccess access, IStorageStore stor
 {
     public async ValueTask<Result<DownloadLink>> Handle(GetDownloadLinkQuery query, CancellationToken ct)
     {
-        var version = await caller.ManagesLifecycleAsync(ct)
+        var version = await caller.ManagesLifecycleAsync(ct) || await caller.ReadsForArchiveAsync(ct)
             ? await FileVersions.ReachAsManagerAsync(store, query.Id, query.Version, ct)
             : await FileVersions.ReachAsync(access, query.Id, query.Version, ct);
         if (!version.IsSuccess) return version.As<DownloadLink>();

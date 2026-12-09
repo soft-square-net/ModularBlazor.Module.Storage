@@ -26,6 +26,7 @@ namespace soft.square.net.WebApi.Modules.Storage.Web;
 /// the files' lifecycle (holds and tiers: <c>storage.lifecycle</c> for other modules' services, or Storage users who may read the file)
 /// withdrawals (<c>storage.withdraw</c>, or Storage users who may read the file, to read them)
 /// the event feed (<c>storage.events</c>, for workflow services, or <c>storage.admin</c>)
+/// a file's properties, download link and export ticket by id (<c>storage.archive-read</c> too, for Archiving's service client)
 /// the quota tree (<c>storage.admin</c> or <c>storage.quota.manage</c> on a unit; everyone who uses Storage reads their own bars)
 /// and bucket administration (<c>platform.modules.manage</c>: connections, buckets, tenants' placements; the tenant's own placement is read by <c>storage.admin</c> too).
 /// </summary>
@@ -45,6 +46,11 @@ public sealed class StorageRoutes : ICarterModule
         QuotaEndpoints.Map(users);
         ExchangeEndpoints.Map(users);
         PlacementEndpoints.Map(users);
+
+        // Single-file reads by id: Storage users, and the archive's service client (storage.archive-read: no listing, no writing).
+        var readOne = storage.MapGroup("").RequirePermission(StoragePermissions.Access, StoragePermissions.Admin, StoragePermissions.ArchiveRead);
+        ItemEndpoints.MapReadOne(readOne);
+        ExchangeEndpoints.MapExportTicket(readOne);
 
         var admins = storage.MapGroup("").RequirePermission(StoragePermissions.Admin);
         AccessEndpoints.MapAdmin(admins);

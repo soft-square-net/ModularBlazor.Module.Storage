@@ -48,7 +48,6 @@ public sealed class ArchiveRoutes
     [InlineData("/collections", "POST")]
     [InlineData("/fixity", "GET")]
     [InlineData("/fixity/run", "POST")]
-    [InlineData("/items/{id:guid}/export-ticket", "POST")]
     [InlineData("/imports", "POST")]
     [InlineData("/imports/{id:guid}", "GET")]
     [InlineData("/imports", "GET")]
@@ -57,6 +56,32 @@ public sealed class ArchiveRoutes
         var endpoint = Endpoints().Single(e => e.RoutePattern.RawText == pattern && Methods(e).Contains(method));
         AnyOf(endpoint).ShouldBe([StoragePermissions.Access, StoragePermissions.Admin]); // the use cases ask for more where they must
     }
+
+    [Theory]
+    [InlineData("/items/{id:guid}", "GET")]
+    [InlineData("/items/{id:guid}/link", "GET")]
+    [InlineData("/items/{id:guid}/export-ticket", "POST")]
+    public void TheSingleFileReadsAlsoOpenToTheArchiveReadRight(string pattern, string method)
+    {
+        var endpoint = Endpoints().Single(e => e.RoutePattern.RawText == pattern && Methods(e).Contains(method));
+        AnyOf(endpoint).ShouldBe([StoragePermissions.Access, StoragePermissions.Admin, StoragePermissions.ArchiveRead]);
+    }
+
+    [Fact]
+    public void ArchiveReadOpensExactlyThoseThreeRoutesAndLifecycleAloneOpensNoneOfThem()
+    {
+        var all = Endpoints();
+        var opened = all.Where(e => AnyOfOrEmpty(e).Contains(StoragePermissions.ArchiveRead))
+            .Select(e => string.Join(",", Methods(e)) + " " + e.RoutePattern.RawText).Order().ToList();
+        opened.ShouldBe(["GET /items/{id:guid}", "GET /items/{id:guid}/link", "POST /items/{id:guid}/export-ticket"]);
+
+        // A holder of storage.lifecycle alone (no storage.access) reaches none of the three: it manages holds and tiers, it does not read.
+        foreach (var e in opened.Select(o => all.Single(x => string.Join(",", Methods(x)) + " " + x.RoutePattern.RawText == o)))
+            AnyOf(e).ShouldNotContain(StoragePermissions.Lifecycle);
+    }
+
+    private static IReadOnlyList<string> AnyOfOrEmpty(Endpoint endpoint) =>
+        endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>().SelectMany(p => p.Requirements).OfType<PermissionRequirement>().FirstOrDefault()?.AnyOf ?? [];
 
     private static IReadOnlyCollection<string> Methods(Endpoint e) => e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? [];
 

@@ -44,6 +44,7 @@ public sealed class WithdrawnRoutes : IAsyncDisposable
         _app.UseRouting();
         var storage = _app.MapGroup("/api/storage").AddEndpointFilter<StorageProblemsFilter>();
         ItemEndpoints.Map(storage);
+        ItemEndpoints.MapReadOne(storage);
         ImageEndpoints.Map(storage);
         ShareEndpoints.MapAnonymous(storage);
         ImageEndpoints.MapAnonymous(storage);
