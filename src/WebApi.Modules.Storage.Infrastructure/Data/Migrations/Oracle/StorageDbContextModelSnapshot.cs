@@ -95,6 +95,16 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
 
+                    b.Property<DateTimeOffset?>("FixityCheckedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("FixityError")
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)");
+
+                    b.Property<DateTimeOffset?>("HashedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
                     b.Property<int?>("Height")
                         .HasColumnType("NUMBER(10)");
 
@@ -105,6 +115,9 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
                     b.Property<int>("Moves")
                         .IsConcurrencyToken()
                         .HasColumnType("NUMBER(10)");
+
+                    b.Property<Guid?>("PlacementId")
+                        .HasColumnType("RAW(16)");
 
                     b.Property<int>("References")
                         .IsConcurrencyToken()
@@ -119,6 +132,10 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
 
                     b.Property<DateTimeOffset?>("ScannedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("Sha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
 
                     b.Property<long>("Size")
                         .HasColumnType("NUMBER(19)");
@@ -158,7 +175,13 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
 
                     b.HasKey("Id");
 
+                    b.HasIndex("FixityCheckedAt");
+
+                    b.HasIndex("PlacementId");
+
                     b.HasIndex("Scan");
+
+                    b.HasIndex("Sha256");
 
                     b.HasIndex("TargetTier");
 
@@ -409,6 +432,112 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
                     b.ToTable("storage_holds", (string)null);
                 });
 
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.Storage.Core.ImportAggregate.ImportJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<string>("Conflict")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("NVARCHAR2(255)");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<Guid>("FolderId")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<Guid?>("ItemId")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)");
+
+                    b.Property<string>("Mode")
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("NUMBER(19)");
+
+                    b.Property<Guid>("SourceItemId")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<string>("SourceTenant")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)");
+
+                    b.Property<int>("SourceVersion")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<string>("Ticket")
+                        .HasMaxLength(8000)
+                        .HasColumnType("NCLOB");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<Guid?>("UnitId")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "Status");
+
+                    b.HasIndex("TenantId", "TicketId")
+                        .IsUnique();
+
+                    b.ToTable("storage_import_jobs", (string)null);
+                });
+
             modelBuilder.Entity("soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate.Item", b =>
                 {
                     b.Property<Guid>("Id")
@@ -607,6 +736,78 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
                         .IsUnique();
 
                     b.ToTable("storage_people", (string)null);
+                });
+
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate.FolderPlacement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<string>("ArchiveBucket")
+                        .HasMaxLength(63)
+                        .HasColumnType("NVARCHAR2(63)");
+
+                    b.Property<string>("ArchiveConnection")
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<string>("ArchivePrefix")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)");
+
+                    b.Property<string>("Bucket")
+                        .HasMaxLength(63)
+                        .HasColumnType("NVARCHAR2(63)");
+
+                    b.Property<string>("Connection")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<string>("CoolBucket")
+                        .HasMaxLength(63)
+                        .HasColumnType("NVARCHAR2(63)");
+
+                    b.Property<string>("CoolConnection")
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<string>("CoolPrefix")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)");
+
+                    b.Property<Guid>("FolderId")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<string>("Prefix")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "FolderId")
+                        .IsUnique();
+
+                    b.ToTable("storage_folder_placements", (string)null);
                 });
 
             modelBuilder.Entity("soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate.MoveJob", b =>
@@ -1047,6 +1248,9 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
                         .HasMaxLength(20000)
                         .HasColumnType("NCLOB");
 
+                    b.Property<Guid?>("PlacementId")
+                        .HasColumnType("RAW(16)");
+
                     b.Property<string>("ProviderUploadId")
                         .HasMaxLength(1024)
                         .HasColumnType("NVARCHAR2(1024)");
@@ -1072,6 +1276,8 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Data.Migrations.
                     b.HasKey("Id");
 
                     b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("PlacementId");
 
                     b.HasIndex("TenantId");
 

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.ImportAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.Common;
 using soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
@@ -192,11 +193,69 @@ internal sealed class StorageStore(StorageDbContext db) : IStorageStore
     public async Task<MoveJob?> LatestMoveJobAsync(CancellationToken ct) =>
         await ActiveMoveJobAsync(ct) ?? await db.Set<MoveJob>().OrderByDescending(j => j.UpdatedAt).FirstOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyList<FolderPlacement>> FolderPlacementsAsync(IReadOnlyCollection<Guid> folderIds, CancellationToken ct) =>
+        folderIds.Count == 0 ? [] : await db.Set<FolderPlacement>().Where(p => folderIds.Contains(p.FolderId)).ToListAsync(ct);
+
+    public Task<FolderPlacement?> FolderPlacementOfFolderAsync(Guid folderId, CancellationToken ct) =>
+        db.Set<FolderPlacement>().FirstOrDefaultAsync(p => p.FolderId == folderId, ct);
+
+    public Task<FolderPlacement?> FolderPlacementAsync(Guid id, CancellationToken ct) =>
+        db.Set<FolderPlacement>().FirstOrDefaultAsync(p => p.Id == id, ct);
+
+    public async Task<bool> AnyBlobUnderPlacementAsync(Guid placementId, CancellationToken ct) =>
+        await db.Blobs.AnyAsync(b => b.PlacementId == placementId, ct) || await db.Uploads.AnyAsync(u => u.PlacementId == placementId, ct);
+
+    public async Task<bool> AnyFolderPlacementWithTierAsync(StorageTier tier, CancellationToken ct) => tier switch
+    {
+        StorageTier.Cool => await db.Set<FolderPlacement>().AnyAsync(p => p.CoolBucket != null || p.CoolConnection != null, ct),
+        StorageTier.Archive => await db.Set<FolderPlacement>().AnyAsync(p => p.ArchiveBucket != null || p.ArchiveConnection != null, ct),
+        _ => await db.Set<FolderPlacement>().AnyAsync(ct)
+    };
+
+    public async Task<bool> AnyFolderPlacementUsesConnectionAsync(string connection, CancellationToken ct)
+    {
+        var name = connection.Trim().ToLower();
+        return await db.Set<FolderPlacement>().AnyAsync(p => p.Connection.ToLower() == name
+            || p.CoolConnection != null && p.CoolConnection.ToLower() == name || p.ArchiveConnection != null && p.ArchiveConnection.ToLower() == name, ct);
+    }
+
+    public async Task<IReadOnlyList<Blob>> BlobsToHashAsync(int take, CancellationToken ct) =>
+        await db.Blobs.Where(b => b.Sha256 == null && b.FixityError == null && b.References > 0).OrderBy(b => b.CreatedAt).Take(take).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Blob>> BlobsToVerifyAsync(DateTimeOffset before, int take, CancellationToken ct) =>
+        await db.Blobs.Where(b => b.Sha256 != null && b.References > 0 && (b.FixityCheckedAt == null || b.FixityCheckedAt < before))
+            .OrderBy(b => b.FixityCheckedAt).ThenBy(b => b.CreatedAt).Take(take).ToListAsync(ct);
+
+    public async Task<FixityCounts> FixityCountsAsync(CancellationToken ct)
+    {
+        var live = db.Blobs.Where(b => b.References > 0);
+        var hashed = await live.LongCountAsync(b => b.Sha256 != null, ct);
+        var unhashed = await live.LongCountAsync(b => b.Sha256 == null, ct);
+        var broken = await live.LongCountAsync(b => b.FixityError != null, ct);
+        var oldest = hashed == 0 ? null : (await live.Where(b => b.Sha256 != null).OrderBy(b => b.FixityCheckedAt).Select(b => b.FixityCheckedAt).FirstOrDefaultAsync(ct));
+        return new FixityCounts(hashed, unhashed, broken, oldest);
+    }
+
+    public async Task<IReadOnlyList<Blob>> BrokenBlobsAsync(int take, CancellationToken ct) =>
+        await db.Blobs.AsNoTracking().Where(b => b.FixityError != null && b.References > 0).OrderByDescending(b => b.FixityCheckedAt).Take(take).ToListAsync(ct);
+
+    public Task<ImportJob?> ImportAsync(Guid id, CancellationToken ct) => db.Set<ImportJob>().FirstOrDefaultAsync(j => j.Id == id, ct);
+
+    public Task<ImportJob?> ImportOfTicketAsync(Guid ticketId, CancellationToken ct) => db.Set<ImportJob>().FirstOrDefaultAsync(j => j.TicketId == ticketId, ct);
+
+    public async Task<IReadOnlyList<ImportJob>> ImportsAsync(int take, CancellationToken ct) =>
+        await db.Set<ImportJob>().AsNoTracking().OrderByDescending(j => j.CreatedAt).Take(take).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<ImportJob>> ImportsToRunAsync(DateTimeOffset staleBefore, int take, CancellationToken ct) =>
+        await db.Set<ImportJob>().Where(j => j.Status == ImportStatus.Pending || j.Status == ImportStatus.Running && j.UpdatedAt < staleBefore)
+            .OrderBy(j => j.CreatedAt).Take(take).ToListAsync(ct);
+
     // A blob's location is null for the module's disk (the empty string is a null on Oracle): compare with null semantics.
     private IQueryable<Blob> Outside(StorageTier tier, string location)
     {
         var at = location.Length == 0 ? null : location;
-        return db.Blobs.Where(b => b.Tier == tier && b.TargetTier == null && b.References > 0 && b.Location != at);
+        // Blobs written under a folder's own placement (a collection) are where that placement says: not this tenant move's.
+        return db.Blobs.Where(b => b.Tier == tier && b.TargetTier == null && b.References > 0 && b.PlacementId == null && b.Location != at);
     }
 
     public async Task<IReadOnlyList<BlobsAt>> BlobsOutsideAsync(StorageTier tier, string location, CancellationToken ct) =>

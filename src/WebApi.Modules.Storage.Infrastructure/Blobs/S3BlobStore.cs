@@ -22,6 +22,10 @@ internal sealed class S3BlobStore(IAmazonS3 client, IAmazonS3 presigner, Protoco
 
     public int MinPartSize => S3MinPartSize;
 
+    internal IAmazonS3 Client => client;
+
+    internal string Bucket => bucket;
+
     public async Task<string?> StartUploadAsync(string key, string contentType, CancellationToken ct)
     {
         await EnsureBucketAsync(ct);
@@ -109,6 +113,55 @@ internal sealed class S3BlobStore(IAmazonS3 client, IAmazonS3 presigner, Protoco
             }
         });
         return new Uri(url);
+    }
+
+    /// <summary>The largest object one CopyObject call copies (5 GiB); bigger ones are copied part by part. Settable for tests.</summary>
+    internal static long MaxSingleCopy { get; set; } = 5L * 1024 * 1024 * 1024;
+
+    /// <summary>The size of the parts of a multipart copy (S3: 5 MiB to 5 GiB; the last may be smaller). Settable for tests.</summary>
+    internal static long CopyPartSize { get; set; } = 512L * 1024 * 1024;
+
+    public async Task<bool> CopyFromAsync(IBlobStore source, string sourceKey, string key, long size, CancellationToken ct)
+    {
+        // The same client means the same connection (the stores of one connection share it): the provider can copy inside itself.
+        if (source is not S3BlobStore other || !ReferenceEquals(other.Client, client)) return false;
+        await EnsureBucketAsync(ct);
+        var sourceObject = other.ObjectKey(sourceKey);
+        var target = ObjectKey(key);
+        var storage = storageClass is null ? null : S3StorageClass.FindValue(storageClass);
+        if (size <= MaxSingleCopy)
+        {
+            await client.CopyObjectAsync(new CopyObjectRequest
+            {
+                SourceBucket = other.Bucket, SourceKey = sourceObject, DestinationBucket = bucket, DestinationKey = target, StorageClass = storage
+            }, ct);
+            return true;
+        }
+
+        var upload = await client.InitiateMultipartUploadAsync(new InitiateMultipartUploadRequest { BucketName = bucket, Key = target, StorageClass = storage }, ct);
+        try
+        {
+            var parts = new List<PartETag>();
+            var partSize = Math.Max(CopyPartSize, S3MinPartSize);
+            for (long start = 0, number = 1; start < size; start += partSize, number++)
+            {
+                var end = Math.Min(start + partSize, size) - 1;
+                var copied = await client.CopyPartAsync(new CopyPartRequest
+                {
+                    SourceBucket = other.Bucket, SourceKey = sourceObject, DestinationBucket = bucket, DestinationKey = target,
+                    UploadId = upload.UploadId, PartNumber = (int)number, FirstByte = start, LastByte = end
+                }, ct);
+                parts.Add(new PartETag((int)number, copied.ETag));
+            }
+            await client.CompleteMultipartUploadAsync(new CompleteMultipartUploadRequest { BucketName = bucket, Key = target, UploadId = upload.UploadId, PartETags = parts }, ct);
+            return true;
+        }
+        catch
+        {
+            try { await client.AbortMultipartUploadAsync(new AbortMultipartUploadRequest { BucketName = bucket, Key = target, UploadId = upload.UploadId }, CancellationToken.None); }
+            catch { /* the provider's own leftovers sweep */ }
+            throw;
+        }
     }
 
     public async Task DeleteAsync(string key, CancellationToken ct) =>

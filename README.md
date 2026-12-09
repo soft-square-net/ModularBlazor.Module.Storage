@@ -531,6 +531,55 @@ version, an editor's save) is charged to the whole chain at once, and refused wh
 
 The Files page shows the bars of the listed folder under the explorer; **Storage quotas** (menu) is the admin page.
 
+### Archive plumbing: collections, fixity and tickets
+
+What the archive (Archiving Central) builds on; each part also works without it.
+
+**Checksums and fixity.** `Blob.Sha256` is taken when a file is written: the upload is read back once and hashed (up to
+`Storage:Fixity:HashOnWriteMaxBytes`, default 256 MiB, and only when the read-back matches the upload's size); an import takes it from
+the copy. Blobs without one (older files, the office editor's saves, big uploads) are hashed by the fixity job. A checksum is never replaced:
+a different value later is a failure, not a new truth. The job (a step of the processor round, per tenant) re-reads each blob every
+`Storage:Fixity:Interval` (default 30 days; `00:00:00` turns hashing and verifying off), at most `Batch` blobs (20) and `MaxBytesPerRound` (1 GiB) per round.
+A blob whose bytes, size or presence differ is marked (`fixityError`) and one `FixityFailed` event goes to the feed; nothing is deleted or repaired.
+A blob that failed cannot be exported. `GET /fixity` (counts and the failures) and `POST /fixity/run` need `storage.lifecycle` or `storage.admin`.
+
+**Collections and folder placement.** `FolderRole.Collection` is a system folder (no rename, move or delete from the Explorer) that may sit
+under Files or under another collection. `POST /collections` makes one (`storage.lifecycle` or `storage.admin`; choosing its place needs
+`storage.connections` or `platform.modules.manage`). A folder, collection or not, can have a **placement** (`PUT /folders/{id}/placement`:
+connection, bucket, prefix, and the Cool and Archive places): new files written under it, uploads and imports, go there; the nearest placement above
+a folder wins, then the tenant's. Files written earlier stay where they are (each blob remembers its placement), and the tenant's move
+job leaves them alone. A placement cannot be removed while files live under it, a connection used by a placement cannot be deleted,
+and tiers resolve per blob (a tier no placement of the file's folder configures is reported, not guessed).
+
+**Export tickets and import by ticket.** `POST /items/{id}/export-ticket` makes a signed (Data Protection), expiring
+(`Storage:Exchange:TicketLifetime` 15 minutes, at most `MaxTicketLifetime` 1 hour), single-use grant for one version of a clean, not
+withdrawn file: where the bytes are, size, SHA-256 and, for S3, a presigned link; optionally `forTenant`. `POST /imports` with a ticket and a folder
+validates it (not expired, for this tenant, never used: a unique index on the ticket id makes a second import fail even in a race, whatever
+its outcome), reserves the quota and queues a job that the processor runs:
+
+| Source and target | How the bytes travel |
+| --- | --- |
+| The same host connection | S3 `CopyObject` (a multipart `UploadPartCopy` above 5 GiB), inside the provider; read back and hashed unless `Storage:Exchange:VerifyServerSideCopies` is `false` |
+| Two host connections (or the module's disk) | Streamed through the module in parts |
+| A connection only the source tenant has | Streamed from the ticket's link |
+
+Whatever the way, the copy's size and SHA-256 must equal the ticket's before the file appears; if not, the copy is deleted and the job fails
+(`GET /imports/{id}` says why; the quota reserved is released). A job that fails for a transient reason is tried up to 3 times.
+
+The ticket's **link is untrusted input** (another tenant made it): it is used only when its host is the endpoint of a configured connection (the host's,
+or the tenant's own) or one of `Storage:Exchange:AllowedHosts`, over http(s), without credentials in the address, never following a redirect, and
+a host that matched only the Amazon wildcard must resolve to public addresses (checked when the socket connects, so a DNS answer cannot change between the
+check and the use). Without a link and without a connection the target can read, the import is refused up front.
+
+| Key | What it is |
+| --- | --- |
+| `Storage:Fixity:HashOnWriteMaxBytes`, `:Interval`, `:Batch`, `:MaxBytesPerRound` | See above |
+| `Storage:Exchange:TicketLifetime`, `:MaxTicketLifetime` | Default and largest ticket lifetime |
+| `Storage:Exchange:AllowedHosts` | Extra hosts (`host` or `host:port`) a ticket's link may name |
+| `Storage:Exchange:VerifyServerSideCopies`, `:ImportBatch`, `:ImportStale` | Read-back after a server-side copy (on); imports per round (3); when a running import is taken again (10 minutes) |
+
+The Explorer shows a collection by its name, like any folder, and has no new text; the pages for placement and import are Archiving's.
+
 ### Download links behind a gateway
 
 On the local disk the module signs its own download links. Those handed out in JSON (`GET /items/{id}/link`, a share

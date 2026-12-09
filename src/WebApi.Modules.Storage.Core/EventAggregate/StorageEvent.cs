@@ -57,6 +57,16 @@ public static class StorageEventTypes
     public const string ConnectionDeleted = "storage.connection-deleted";
     /// <summary>A bucket was made on a tenant-owned connection; <see cref="StorageEvent.Detail"/> is the bucket and what was applied.</summary>
     public const string BucketCreated = "storage.bucket-created";
+    /// <summary>A collection folder was made; <see cref="StorageEvent.Name"/> is its name.</summary>
+    public const string CollectionCreated = "storage.collection-created";
+    /// <summary>A folder's own placement was set or removed; <see cref="StorageEvent.Detail"/> is "{old} -> {new}" (connection|bucket|prefix).</summary>
+    public const string FolderPlacementChanged = "storage.folder-placement-changed";
+    /// <summary>The fixity job found bytes that no longer match their checksum, or are missing; <see cref="StorageEvent.Name"/> is the blob key, <see cref="StorageEvent.Detail"/> what was wrong.</summary>
+    public const string FixityFailed = "storage.fixity-failed";
+    /// <summary>An export ticket was issued for a file version; <see cref="StorageEvent.Detail"/> is "v{n} for {tenant}" and its expiry.</summary>
+    public const string ExportTicketIssued = "storage.export-ticket-issued";
+    /// <summary>An import by ticket ended; <see cref="StorageEvent.Detail"/> is "completed" or "failed: {reason}" and the source.</summary>
+    public const string ImportFinished = "storage.import-finished";
 }
 
 /// <summary>

@@ -46,6 +46,8 @@ public sealed class UploadSession : AggregateRoot<Guid>, ITenantOwned
     public string? Parts { get; private set; }
     /// <summary>The unit whose quota holds this upload's reservation (null: the tenant's); released or turned into use when it completes or ends.</summary>
     public Guid? UnitId { get; private set; }
+    /// <summary>The folder placement (a collection's own bucket) the bytes go to; null: the tenant's placement.</summary>
+    public Guid? PlacementId { get; private set; }
     public string CreatedBy { get; private set; } = "";
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset ExpiresAt { get; private set; }
@@ -56,6 +58,9 @@ public sealed class UploadSession : AggregateRoot<Guid>, ITenantOwned
 
     /// <summary>Remembers where the bytes are reserved (see <see cref="UnitId"/>).</summary>
     public void Reserved(Guid? unitId) => UnitId = unitId;
+
+    /// <summary>Remembers the folder placement the bytes are written under (see <see cref="PlacementId"/>).</summary>
+    public void PlacedBy(Guid? placementId) => PlacementId = placementId;
 
     public static UploadSession Start(Guid folderId, string name, string? contentType, long size, int chunkSize, long maxFileSize,
         NameConflict conflict, string blobKey, string location, string by, DateTimeOffset now, TimeSpan lifetime)

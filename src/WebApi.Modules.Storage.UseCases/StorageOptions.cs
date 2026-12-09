@@ -62,6 +62,12 @@ public sealed class StorageOptions
     /// <summary>The quota tree (section "Storage:Quotas").</summary>
     public QuotaSettings Quotas { get; set; } = new();
 
+    /// <summary>Checksums and the fixity job (section "Storage:Fixity").</summary>
+    public FixitySettings Fixity { get; set; } = new();
+
+    /// <summary>Export tickets and imports by ticket (section "Storage:Exchange").</summary>
+    public ExchangeSettings Exchange { get; set; } = new();
+
     /// <summary>The office editor (section "Storage:Office"): Collabora Online over WOPI, off until its address is set.</summary>
     public OfficeSettings Office { get; set; } = new();
 
@@ -180,4 +186,49 @@ public sealed class QuotaSettings
 
     /// <summary>How long the org tree is kept before it is read again.</summary>
     public TimeSpan UnitCache { get; set; } = TimeSpan.FromMinutes(5);
+}
+
+/// <summary>
+/// Section "Storage:Fixity": every blob's SHA-256 is taken when it is written (uploads up to <see cref="HashOnWriteMaxBytes"/>,
+/// imports and moves always) or by the job's first pass, then read back every <see cref="Interval"/> and compared. A blob whose
+/// bytes changed or are missing is marked, an event goes to the feed, and nothing is deleted.
+/// </summary>
+public sealed class FixitySettings
+{
+    /// <summary>Uploads up to this many bytes are read back and hashed when they complete; bigger ones are hashed by the job (default 256 MiB).</summary>
+    public long HashOnWriteMaxBytes { get; set; } = 256L * 1024 * 1024;
+
+    /// <summary>How often every blob is verified again; zero turns the verification (and the first-pass hashing) off.</summary>
+    public TimeSpan Interval { get; set; } = TimeSpan.FromDays(30);
+
+    /// <summary>Blobs hashed or verified in one round at most.</summary>
+    public int Batch { get; set; } = 20;
+
+    /// <summary>Bytes read in one round at most (the round stops after the blob that passes it), so a round never saturates the store.</summary>
+    public long MaxBytesPerRound { get; set; } = 1024L * 1024 * 1024;
+}
+
+/// <summary>Section "Storage:Exchange": the tickets that carry a file version from one tenant to another, and the imports that redeem them.</summary>
+public sealed class ExchangeSettings
+{
+    /// <summary>How long a ticket works unless the request asks for less (default 15 minutes; never more than <see cref="MaxTicketLifetime"/>).</summary>
+    public TimeSpan TicketLifetime { get; set; } = TimeSpan.FromMinutes(15);
+
+    public TimeSpan MaxTicketLifetime { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Hosts (<c>host</c> or <c>host:port</c>) a ticket's link may point at, besides the endpoints of the configured connections
+    /// (the host's and the tenant's own). Everything else is refused: a ticket cannot make the module fetch an address of the
+    /// ticket maker's choosing.
+    /// </summary>
+    public List<string> AllowedHosts { get; set; } = [];
+
+    /// <summary>Read a server-side copy back and compare its SHA-256 (default), not only its size.</summary>
+    public bool VerifyServerSideCopies { get; set; } = true;
+
+    /// <summary>Imports one round of the processor runs at most.</summary>
+    public int ImportBatch { get; set; } = 3;
+
+    /// <summary>A running import untouched this long is taken again (its replica died).</summary>
+    public TimeSpan ImportStale { get; set; } = TimeSpan.FromMinutes(10);
 }

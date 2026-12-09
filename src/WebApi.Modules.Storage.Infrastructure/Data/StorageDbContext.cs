@@ -7,6 +7,7 @@ using soft.square.net.WebApi.Modules.Storage.Core.ConnectionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.GroupAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.ImportAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.OfficeAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
@@ -42,6 +43,8 @@ public sealed class StorageDbContext(DbContextOptions<StorageDbContext> options,
     public DbSet<Hold> Holds => Set<Hold>();
     public DbSet<PlacementSetting> PlacementSettings => Set<PlacementSetting>();
     public DbSet<MoveJob> MoveJobs => Set<MoveJob>();
+    public DbSet<FolderPlacement> FolderPlacements => Set<FolderPlacement>();
+    public DbSet<ImportJob> ImportJobs => Set<ImportJob>();
     public DbSet<ConnectionSetting> ConnectionSettings => Set<ConnectionSetting>();
     public DbSet<QuotaNode> QuotaNodes => Set<QuotaNode>();
     public DbSet<UsageCounter> UsageCounters => Set<UsageCounter>();

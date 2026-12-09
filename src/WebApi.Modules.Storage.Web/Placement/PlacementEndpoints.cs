@@ -1,0 +1,45 @@
+using soft.square.net.WebApi.Modules.Storage.UseCases.Placement;
+
+namespace soft.square.net.WebApi.Modules.Storage.Web.Placement;
+
+public sealed record CreateCollectionRequest(Guid? ParentId, string Name, FolderPlacementSpec? Placement);
+
+/// <summary>Collections (a folder with a place of its own), folder placements and the fixity job.</summary>
+public static class PlacementEndpoints
+{
+    /// <summary>Everyone who may place files: collections and fixity need lifecycle or admin (the use cases check).</summary>
+    public static void Map(IEndpointRouteBuilder app)
+    {
+        app.MapPost("/collections", async (CreateCollectionRequest request, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new CreateCollectionCommand(request.ParentId, request.Name, request.Placement), ct)).ToOkResult())
+            .WithName("Storage_CreateCollection")
+            .WithSummary("Make a collection: a folder that may keep its files in a bucket and prefix of its own (storage.lifecycle; choosing the place needs storage.connections).");
+
+        app.MapGet("/folders/{id:guid}/placement", async (Guid id, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new GetFolderPlacementQuery(id), ct)).ToOkResult())
+            .WithName("Storage_GetFolderPlacement")
+            .WithSummary("Where a folder's new files go: its own placement, or the nearest one above it.");
+
+        app.MapGet("/fixity", async (int? take, ISender sender, CancellationToken ct) => (await sender.Send(new GetFixityQuery(take ?? 50), ct)).ToOkResult())
+            .WithName("Storage_GetFixity")
+            .WithSummary("How many blobs are hashed and checked, and the ones whose bytes no longer match their hash (storage.lifecycle).");
+
+        app.MapPost("/fixity/run", async (ISender sender, CancellationToken ct) => (await sender.Send(new RunFixityCommand(), ct)).ToOkResult())
+            .WithName("Storage_RunFixity")
+            .WithSummary("Run a fixity round now: hash what has no hash, re-verify the oldest checks (storage.lifecycle).");
+    }
+
+    /// <summary>Choosing a folder's place: connection managers, and platform admins inside the tenant.</summary>
+    public static void MapManage(IEndpointRouteBuilder app)
+    {
+        app.MapPut("/folders/{id:guid}/placement", async (Guid id, FolderPlacementSpec spec, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new SetFolderPlacementCommand(id, spec), ct)).ToOkResult())
+            .WithName("Storage_SetFolderPlacement")
+            .WithSummary("Make a folder keep its new files in a connection's bucket and prefix (files already written stay where they are).");
+
+        app.MapDelete("/folders/{id:guid}/placement", async (Guid id, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new RemoveFolderPlacementCommand(id), ct)).ToNoContentResult())
+            .WithName("Storage_RemoveFolderPlacement")
+            .WithSummary("Take a folder's own placement away, when no file lives under it.");
+    }
+}

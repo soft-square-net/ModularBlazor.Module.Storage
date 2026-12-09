@@ -42,6 +42,14 @@ internal sealed class BlobStores(IOptions<LocalBlobOptions> local, IOptions<Blob
         return _stores.GetOrAdd(location, _ => Create(location, null, null));
     }
 
+    /// <summary>Whose connection <paramref name="name"/> is for a tenant: its own (it wins), the host's, or none. The empty name and "local" are the host's disk.</summary>
+    public ConnectionOrigin OriginOf(string name, ITenantConnectionSource? tenant)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Equals(BlobLocations.LocalDisk, StringComparison.OrdinalIgnoreCase)) return ConnectionOrigin.Host;
+        if (tenant?.Find(name.Trim()) is not null) return ConnectionOrigin.Tenant;
+        return connections.Value.Connections.ContainsKey(name.Trim()) ? ConnectionOrigin.Host : ConnectionOrigin.None;
+    }
+
     private IBlobStore Create(string location, BlobConnectionOptions? own, string? scope)
     {
         var (name, bucket, prefix) = BlobLocations.Parse(location);
@@ -165,4 +173,6 @@ internal sealed class BlobStores(IOptions<LocalBlobOptions> local, IOptions<Blob
 internal sealed class ScopedBlobStores(BlobStores shared, ITenantConnectionSource tenant) : IBlobStores
 {
     public IBlobStore Get(string location) => shared.Get(location, tenant);
+
+    public ConnectionOrigin OriginOf(string connection) => shared.OriginOf(connection, tenant);
 }

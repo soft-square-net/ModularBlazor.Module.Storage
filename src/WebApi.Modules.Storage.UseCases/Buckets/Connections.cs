@@ -223,6 +223,8 @@ public sealed class DeleteConnectionHandler(IStorageStore store, ITenantContext 
         var named = (string? n) => n is not null && n.Equals(setting.Name, StringComparison.OrdinalIgnoreCase);
         if (own is not null && (named(own.Connection) || named(own.CoolConnection) || named(own.ArchiveConnection)))
             return Result.Conflict("New files go through this connection: point the placement elsewhere first.");
+        if (await store.AnyFolderPlacementUsesConnectionAsync(setting.Name, ct))
+            return Result.Conflict("A folder (a collection) is placed on this connection: point it elsewhere first.");
         if (await store.AnythingAtConnectionAsync(setting.Name, ct))
             return Result.Conflict("Files are still stored through this connection: move them (Move files) before removing it.");
         var now = clock.GetUtcNow();

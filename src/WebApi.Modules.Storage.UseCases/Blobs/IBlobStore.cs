@@ -35,4 +35,11 @@ public interface IBlobStore
     Task<Uri?> GetDownloadUrlAsync(string key, string fileName, string contentType, bool inline, TimeSpan lifetime, CancellationToken ct);
 
     Task DeleteAsync(string key, CancellationToken ct);
+
+    /// <summary>
+    /// Copies the object <paramref name="sourceKey"/> of <paramref name="source"/> to <paramref name="key"/> here without the bytes
+    /// passing through the module (S3 CopyObject, a multipart copy above 5 GiB), when both stores are on the same connection;
+    /// false (nothing copied) when the provider cannot, and the caller streams instead.
+    /// </summary>
+    Task<bool> CopyFromAsync(IBlobStore source, string sourceKey, string key, long size, CancellationToken ct) => Task.FromResult(false);
 }

@@ -38,7 +38,8 @@ public sealed class StartUploadHandler(IStorageStore store, ItemAccess access, S
 
         var settings = options.Value;
         var tenantId = tenant.Required.Id;
-        var placement = await store.PlacementAsync(settings, tenantId, ct);
+        // A folder (an archive collection) may have a placement of its own; its quota is still the tenant's.
+        var (placement, placementId) = await FolderPlacements.ResolveAsync(store, settings, tenantId, folder.Value.Chain, ct);
         if (placement.Limit is { } quota)
         {
             // Files kept (every version, a blob shared by copies once) and uploads under way count.
@@ -62,6 +63,7 @@ public sealed class StartUploadHandler(IStorageStore store, ItemAccess access, S
             Math.Max(settings.ChunkSize, blobs.MinPartSize), settings.MaxFileSize, command.Conflict, key, location, caller.UserId, caller.Now,
             settings.UploadLifetime);
         session.Reserved(unit);
+        session.PlacedBy(placementId);
         try
         {
             session.UseProviderUpload(await blobs.StartUploadAsync(key, session.ContentType, ct));
@@ -158,13 +160,32 @@ public sealed class CompleteUploadHandler(IStorageStore store, ItemAccess access
             store.Add(file);
         }
 
-        await stores.Get(session.Location ?? "").CompleteUploadAsync(session.BlobKey, session.ProviderUploadId, session.PartReceipts, session.Size, ct);
-        store.Add(Blob.Create(session.BlobKey, session.Location ?? "", session.Size, now, scan == ScanStatus.Pending, thumbnail));
+        var blobStore = stores.Get(session.Location ?? "");
+        await blobStore.CompleteUploadAsync(session.BlobKey, session.ProviderUploadId, session.PartReceipts, session.Size, ct);
+        var hash = await HashAsync(blobStore, session, ct);
+        store.Add(Blob.Create(session.BlobKey, session.Location ?? "", session.Size, now, scan == ScanStatus.Pending, thumbnail, hash, session.PlacementId));
         store.Remove(session);
         await store.SaveAsync(ct);
         if (quota is not null) await quota.CommitUploadAsync(session.UnitId, session.CreatedBy, session.Size, ct);
         if (scan == ScanStatus.Pending || thumbnail) work.Notify(tenant.Required.Id);
         return ItemDto.From(file, await access.RightsOnChildAsync(folder.Value, file, ct));
+    }
+
+    /// <summary>
+    /// The SHA-256 of the bytes just written, read back from the store (uploads up to <see cref="FixitySettings.HashOnWriteMaxBytes"/>;
+    /// bigger ones, and a store that cannot be read right now, are left to the fixity job's first pass) and checked against the size.
+    /// </summary>
+    private async Task<string?> HashAsync(IBlobStore blobStore, UploadSession session, CancellationToken ct)
+    {
+        if (session.Size > options.Value.Fixity.HashOnWriteMaxBytes) return null;
+        try
+        {
+            return await BlobHashing.HashAsync(blobStore, session.BlobKey, ct) is { } read && read.Length == session.Size ? read.Sha256 : null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 }
 

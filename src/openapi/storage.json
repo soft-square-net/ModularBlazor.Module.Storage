@@ -1472,6 +1472,321 @@
         }
       }
     },
+    "/api/storage/items/{id}/export-ticket": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "A signed, expiring, single-use ticket to import a clean file's version (with its SHA-256) into another tenant.",
+        "operationId": "Storage_CreateExportTicket",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExportTicketRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportTicketDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/imports": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Import a file by ticket into a folder: checks the ticket, reserves the quota and queues the copy.",
+        "operationId": "Storage_StartImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The tenant's recent imports, newest first.",
+        "operationId": "Storage_ListImports",
+        "parameters": [
+          {
+            "name": "take",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImportDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/imports/{id}": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "An import's state: pending, running, completed (with the new file) or failed (with why).",
+        "operationId": "Storage_GetImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/collections": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Make a collection: a folder that may keep its files in a bucket and prefix of its own (storage.lifecycle; choosing the place needs storage.connections).",
+        "operationId": "Storage_CreateCollection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCollectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/folders/{id}/placement": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Where a folder's new files go: its own placement, or the nearest one above it.",
+        "operationId": "Storage_GetFolderPlacement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderPlacementDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Make a folder keep its new files in a connection's bucket and prefix (files already written stay where they are).",
+        "operationId": "Storage_SetFolderPlacement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderPlacementSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderPlacementDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Take a folder's own placement away, when no file lives under it.",
+        "operationId": "Storage_RemoveFolderPlacement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/storage/fixity": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "How many blobs are hashed and checked, and the ones whose bytes no longer match their hash (storage.lifecycle).",
+        "operationId": "Storage_GetFixity",
+        "parameters": [
+          {
+            "name": "take",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixityStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/fixity/run": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Run a fixity round now: hash what has no hash, re-verify the oldest checks (storage.lifecycle).",
+        "operationId": "Storage_RunFixity",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixityRound"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/groups/{id}": {
       "put": {
         "tags": [
@@ -3810,6 +4125,45 @@
           }
         }
       },
+      "BrokenBlobDto": {
+        "required": [
+          "blobKey",
+          "location",
+          "size",
+          "sha256",
+          "error",
+          "checkedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "blobKey": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "error": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "BucketAccess": {
         "enum": [
           "Private",
@@ -4195,6 +4549,36 @@
           }
         }
       },
+      "CreateCollectionRequest": {
+        "required": [
+          "parentId",
+          "name",
+          "placement"
+        ],
+        "type": "object",
+        "properties": {
+          "parentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "placement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FolderPlacementSpec"
+              }
+            ]
+          }
+        }
+      },
       "CreateConnectionBucketRequest": {
         "required": [
           "name",
@@ -4289,6 +4673,36 @@
             ]
           },
           "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CreateExportTicketRequest": {
+        "required": [
+          "version",
+          "forTenant",
+          "lifetime"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "forTenant": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lifetime": {
+            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
             "type": [
               "null",
               "string"
@@ -4506,6 +4920,61 @@
           }
         }
       },
+      "ExportTicketDto": {
+        "required": [
+          "ticket",
+          "ticketId",
+          "itemId",
+          "version",
+          "fileName",
+          "contentType",
+          "size",
+          "sha256",
+          "expiresAt",
+          "forTenant"
+        ],
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "ticketId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "forTenant": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "FileTierDto": {
         "required": [
           "itemId",
@@ -4538,6 +5007,74 @@
           }
         }
       },
+      "FixityRound": {
+        "required": [
+          "hashed",
+          "verified",
+          "failed",
+          "bytesRead"
+        ],
+        "type": "object",
+        "properties": {
+          "hashed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "verified": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bytesRead": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FixityStatusDto": {
+        "required": [
+          "hashed",
+          "unhashed",
+          "broken",
+          "oldestCheck",
+          "failures"
+        ],
+        "type": "object",
+        "properties": {
+          "hashed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unhashed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "broken": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "oldestCheck": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokenBlobDto"
+            }
+          }
+        }
+      },
       "FocalPointRequest": {
         "required": [
           "x",
@@ -4561,12 +5098,160 @@
           }
         }
       },
+      "FolderPlacementDto": {
+        "required": [
+          "id",
+          "folderId",
+          "connection",
+          "bucket",
+          "prefix",
+          "coolConnection",
+          "coolBucket",
+          "coolPrefix",
+          "archiveConnection",
+          "archiveBucket",
+          "archivePrefix",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "folderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connection": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coolConnection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coolBucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coolPrefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "archiveConnection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "archiveBucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "archivePrefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": "string"
+          }
+        }
+      },
+      "FolderPlacementSpec": {
+        "required": [
+          "connection",
+          "bucket",
+          "prefix"
+        ],
+        "type": "object",
+        "properties": {
+          "connection": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coolConnection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coolBucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coolPrefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "archiveConnection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "archiveBucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "archivePrefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "FolderRole": {
         "enum": [
           "Normal",
           "Root",
           "Homes",
-          "Home"
+          "Home",
+          "Collection"
         ],
         "type": "string"
       },
@@ -4898,6 +5583,119 @@
             "format": "int32"
           }
         }
+      },
+      "ImportDto": {
+        "required": [
+          "id",
+          "ticketId",
+          "status",
+          "fileName",
+          "size",
+          "sha256",
+          "folderId",
+          "sourceTenant",
+          "mode",
+          "itemId",
+          "attempts",
+          "lastError",
+          "requestedBy",
+          "createdAt",
+          "updatedAt",
+          "finishedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ticketId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ImportStatus"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "folderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceTenant": {
+            "type": "string"
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImportMode"
+              }
+            ]
+          },
+          "itemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ImportMode": {
+        "enum": [
+          "ServerSideCopy",
+          "Streamed",
+          "Link",
+          null
+        ]
+      },
+      "ImportStatus": {
+        "enum": [
+          "Pending",
+          "Running",
+          "Completed",
+          "Failed"
+        ],
+        "type": "string"
       },
       "ItemDetail": {
         "required": [
@@ -6643,6 +7441,32 @@
             "items": {
               "$ref": "#/components/schemas/ShareLinkDto"
             }
+          }
+        }
+      },
+      "StartImportRequest": {
+        "required": [
+          "ticket",
+          "folderId",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "folderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "conflict": {
+            "$ref": "#/components/schemas/NameConflict"
           }
         }
       },
