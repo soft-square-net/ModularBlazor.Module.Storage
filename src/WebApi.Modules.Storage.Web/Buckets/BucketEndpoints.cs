@@ -129,7 +129,7 @@ public static class BucketEndpoints
     }
 
     /// <summary>Runs in a scope of another tenant (a platform admin's request may name any active tenant, whatever its own tenant).</summary>
-    private static async Task<Results<T, ProblemHttpResult>> InTenantAsync<T>(HttpContext http, string tenantId,
+    internal static async Task<Results<T, ProblemHttpResult>> InTenantAsync<T>(HttpContext http, string tenantId,
         Func<ISender, Task<Results<T, ProblemHttpResult>>> run) where T : IResult
     {
         var info = http.RequestServices.GetRequiredService<ITenantDirectory>().Find(tenantId);

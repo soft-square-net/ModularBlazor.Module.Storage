@@ -3,13 +3,17 @@ using Amazon;
 using Amazon.Runtime;
 using Amazon.S3;
 using Microsoft.Extensions.Options;
+using soft.square.net.WebApi.Modules.Storage.Core.ConnectionAggregate;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
 
 namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Blobs;
 
 /// <summary>
 /// The stores by location (<c>connection|bucket|prefix</c>; empty: the local disk of "Storage:Local"), made on first
-/// use and kept, with one S3 client per connection. Disposed with the module's container, which drops the clients.
+/// use and kept, with one S3 client per connection. Shared by the whole module (one instance, so the clients are shared);
+/// a request reaches it through <see cref="ScopedBlobStores"/>, which adds the tenant's own connections: a connection the
+/// tenant made wins over a host connection of the same name, and has stores and clients of its own (kept until the tenant
+/// changes it). Disposed with the module's container, which drops the clients.
 /// </summary>
 internal sealed class BlobStores(IOptions<LocalBlobOptions> local, IOptions<BlobConnectionsOptions> connections) : IBlobStores, IDisposable
 {
@@ -17,14 +21,32 @@ internal sealed class BlobStores(IOptions<LocalBlobOptions> local, IOptions<Blob
     private readonly ConcurrentDictionary<string, (AmazonS3Client Client, AmazonS3Client Presigner, Protocol Protocol)> _clients =
         new(StringComparer.OrdinalIgnoreCase);
 
-    public IBlobStore Get(string location) => _stores.GetOrAdd(location ?? "", Create);
+    /// <summary>The store of a location on a host connection (or the local disk).</summary>
+    public IBlobStore Get(string location) => Get(location, null);
 
-    private IBlobStore Create(string location)
+    /// <summary>The store of a location; a connection <paramref name="tenant"/> made is used before a host connection of the same name.</summary>
+    public IBlobStore Get(string location, ITenantConnectionSource? tenant)
     {
-        if (location.Length == 0) return new FileSystemBlobStore(local.Value.ResolvedRoot);
+        location ??= "";
+        if (location.Length == 0) return _stores.GetOrAdd("", _ => new FileSystemBlobStore(local.Value.ResolvedRoot));
+        var (name, _, _) = BlobLocations.Parse(location);
+        if (tenant?.Find(name) is { } own)
+        {
+            if (own.Options is null) throw new InvalidOperationException(own.Problem ?? $"The storage connection '{name}' cannot be used.");
+            var scope = $"{tenant.TenantId}/{name}@{own.Stamp}";
+            var key = $"{scope}#{location}";
+            if (_stores.TryGetValue(key, out var known)) return known;
+            Retire($"{tenant.TenantId}/{name}@", scope);
+            return _stores.GetOrAdd(key, _ => Create(location, own.Options, scope));
+        }
+        return _stores.GetOrAdd(location, _ => Create(location, null, null));
+    }
 
+    private IBlobStore Create(string location, BlobConnectionOptions? own, string? scope)
+    {
         var (name, bucket, prefix) = BlobLocations.Parse(location);
-        if (!connections.Value.Connections.TryGetValue(name, out var connection))
+        var connection = own;
+        if (connection is null && !connections.Value.Connections.TryGetValue(name, out connection))
             throw new InvalidOperationException($"The storage connection '{name}' is not configured (Storage:Connections:{name}).");
 
         switch (connection.Kind)
@@ -35,10 +57,28 @@ internal sealed class BlobStores(IOptions<LocalBlobOptions> local, IOptions<Blob
                 return new FileSystemBlobStore(Path.Combine([connection.Root, .. new[] { bucket, prefix }.Where(p => p.Length > 0)]));
             case BlobConnectionKind.S3:
                 if (string.IsNullOrWhiteSpace(bucket)) throw new InvalidOperationException($"No bucket for the storage connection '{name}'.");
-                var (client, presigner, protocol) = _clients.GetOrAdd(name, _ => Clients(connection));
+                var (client, presigner, protocol) = _clients.GetOrAdd(scope ?? name, _ => Clients(connection));
                 return new S3BlobStore(client, presigner, protocol, bucket, prefix, connection.CreateBucket, StorageClassOf(name, connection.StorageClass));
             default:
                 throw new InvalidOperationException($"Unknown kind of storage connection '{name}'.");
+        }
+    }
+
+    /// <summary>
+    /// A tenant changed its connection: the stores and clients of its earlier version are dropped, and their clients disposed
+    /// a little later (a request may still be using one).
+    /// </summary>
+    private void Retire(string family, string current)
+    {
+        foreach (var key in _clients.Keys.Where(k => k.StartsWith(family, StringComparison.OrdinalIgnoreCase) && !k.Equals(current, StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            foreach (var store in _stores.Keys.Where(k => k.StartsWith(key + "#", StringComparison.Ordinal)).ToList()) _stores.TryRemove(store, out _);
+            if (!_clients.TryRemove(key, out var old)) continue;
+            _ = Task.Delay(TimeSpan.FromMinutes(2)).ContinueWith(_ =>
+            {
+                old.Client.Dispose();
+                if (!ReferenceEquals(old.Client, old.Presigner)) old.Presigner.Dispose();
+            }, TaskScheduler.Default);
         }
     }
 
@@ -77,9 +117,33 @@ internal sealed class BlobStores(IOptions<LocalBlobOptions> local, IOptions<Blob
             config.ServiceURL = serviceUrl.Trim();
             config.AuthenticationRegion = region;
         }
-        return string.IsNullOrWhiteSpace(connection.AccessKey)
-            ? new AmazonS3Client(config)
-            : new AmazonS3Client(new BasicAWSCredentials(connection.AccessKey, connection.SecretKey), config);
+        return Credentials(connection) is { } credentials ? new AmazonS3Client(credentials, config) : new AmazonS3Client(config);
+    }
+
+    /// <summary>
+    /// The connection's credentials; null means the SDK's default chain (environment, profile, instance or task role). Keys when
+    /// there is an access key (and the mode says so); <c>AssumeRole</c> assumes the role with the default chain's identity.
+    /// </summary>
+    internal static AWSCredentials? Credentials(BlobConnectionOptions connection)
+    {
+        var mode = connection.CredentialMode ?? (string.IsNullOrWhiteSpace(connection.AccessKey) ? CredentialMode.HostIdentity : CredentialMode.Keys);
+        switch (mode)
+        {
+            case CredentialMode.Keys:
+                return string.IsNullOrWhiteSpace(connection.AccessKey) ? null : new BasicAWSCredentials(connection.AccessKey, connection.SecretKey);
+            case CredentialMode.AssumeRole:
+                if (string.IsNullOrWhiteSpace(connection.RoleArn)) throw new InvalidOperationException("The connection assumes a role but names none.");
+                var options = new AssumeRoleAWSCredentialsOptions
+                {
+                    ExternalId = string.IsNullOrWhiteSpace(connection.ExternalId) ? null : connection.ExternalId.Trim(),
+                    DurationSeconds = 3600
+                };
+#pragma warning disable CS0618 // the SDK has no other way to hand AssumeRole the default chain
+                return new AssumeRoleAWSCredentials(FallbackCredentialsFactory.GetCredentials(), connection.RoleArn.Trim(), "modularblazor-storage", options);
+#pragma warning restore CS0618
+            default:
+                return null;
+        }
     }
 
     private static Protocol ProtocolOf(string? url) =>
@@ -95,4 +159,10 @@ internal sealed class BlobStores(IOptions<LocalBlobOptions> local, IOptions<Blob
         _clients.Clear();
         _stores.Clear();
     }
+}
+
+/// <summary>One request's view of <see cref="BlobStores"/>: the host's connections and the current tenant's own.</summary>
+internal sealed class ScopedBlobStores(BlobStores shared, ITenantConnectionSource tenant) : IBlobStores
+{
+    public IBlobStore Get(string location) => shared.Get(location, tenant);
 }

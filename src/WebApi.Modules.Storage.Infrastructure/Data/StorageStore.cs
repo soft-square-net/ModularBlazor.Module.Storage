@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Storage.Core.ConnectionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate;
 using Microsoft.EntityFrameworkCore;
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
@@ -164,6 +165,25 @@ internal sealed class StorageStore(StorageDbContext db) : IStorageStore
 
     public Task<PlacementSetting?> PlacementSettingAsync(CancellationToken ct) =>
         db.Set<PlacementSetting>().OrderBy(p => p.UpdatedAt).FirstOrDefaultAsync(ct);
+
+    public async Task<IReadOnlyList<ConnectionSetting>> ConnectionSettingsAsync(CancellationToken ct) =>
+        await db.Set<ConnectionSetting>().OrderBy(c => c.Name).ToListAsync(ct);
+
+    public Task<ConnectionSetting?> ConnectionSettingAsync(string name, CancellationToken ct)
+    {
+        var n = (name ?? "").Trim().ToLower();
+        return db.Set<ConnectionSetting>().FirstOrDefaultAsync(c => c.Name == n, ct);
+    }
+
+    public async Task<IReadOnlyList<ConnectionSetting>> ConnectionSettingsReadOnlyAsync(CancellationToken ct) =>
+        await db.Set<ConnectionSetting>().AsNoTracking().OrderBy(c => c.Name).ToListAsync(ct);
+
+    public async Task<bool> AnythingAtConnectionAsync(string connection, CancellationToken ct)
+    {
+        var prefix = connection.Trim() + "|";
+        return await db.Blobs.AnyAsync(b => b.Location != null && b.Location.StartsWith(prefix), ct)
+            || await db.Uploads.AnyAsync(u => u.Location != null && u.Location.StartsWith(prefix), ct);
+    }
 
     public Task<MoveJob?> ActiveMoveJobAsync(CancellationToken ct) =>
         db.Set<MoveJob>().Where(j => j.Status == MoveStatus.Running || j.Status == MoveStatus.Paused || j.Status == MoveStatus.Failed)

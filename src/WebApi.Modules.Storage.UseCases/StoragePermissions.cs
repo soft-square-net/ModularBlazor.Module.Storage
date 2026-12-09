@@ -30,6 +30,13 @@ public static class StoragePermissions
     /// </summary>
     public const string Withdraw = "storage.withdraw";
 
+    /// <summary>
+    /// Make, change and remove the tenant's own blob connections (the keys of a bucket on Amazon S3, MinIO or another S3 server),
+    /// test them, create buckets and attach them as the tenant's placement. The keys can be entered and replaced, never read.
+    /// Never held while acting as another user.
+    /// </summary>
+    public const string Connections = "storage.connections";
+
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(Access, "Use Storage: your home folder, and the folders and files their access lists open to you."),
@@ -37,6 +44,10 @@ public static class StoragePermissions
         new(Events, "Read Storage's event feed (what was created, changed, moved, deleted or scanned, with names but no content): for workflow services."),
         new(Lifecycle, "Place and release holds on files and move files between storage tiers: for the services of other modules (Content, Archiving)."),
         new(LegalHolds, "Release legal holds on files, reinstate files withdrawn for legal reasons and read the notes of legal withdrawals."),
-        new(Withdraw, "Withdraw (take down) a file or one of its versions so it is never served again, and reinstate it (a legal withdrawal also needs storage.legal-holds).")
+        new(Withdraw, "Withdraw (take down) a file or one of its versions so it is never served again, and reinstate it (a legal withdrawal also needs storage.legal-holds)."),
+        new(Connections, "Manage the tenant's own storage connections: enter or replace the keys of an S3 bucket (never shown again), test it, create buckets and attach them. Not while acting as someone.")
+        {
+            BlockedWhileActing = true
+        }
     ];
 }

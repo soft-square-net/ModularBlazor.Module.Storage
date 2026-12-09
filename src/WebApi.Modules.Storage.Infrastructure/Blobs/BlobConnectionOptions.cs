@@ -1,3 +1,5 @@
+using soft.square.net.WebApi.Modules.Storage.Core.ConnectionAggregate;
+
 namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Blobs;
 
 public enum BlobConnectionKind
@@ -27,6 +29,17 @@ public sealed class BlobConnectionOptions
     public string? AccessKey { get; set; }
 
     public string? SecretKey { get; set; }
+
+    /// <summary>
+    /// S3: how the connection proves who it is: <c>Keys</c>, <c>HostIdentity</c> (the default credentials of the server) or
+    /// <c>AssumeRole</c>. Empty: <c>Keys</c> when there is an access key, else <c>HostIdentity</c>.
+    /// </summary>
+    public CredentialMode? CredentialMode { get; set; }
+
+    /// <summary>S3, AssumeRole: the role to assume with the host identity, and the external id its trust policy asks for.</summary>
+    public string? RoleArn { get; set; }
+
+    public string? ExternalId { get; set; }
 
     /// <summary>S3: bucket in the path (http://host/bucket/key), as MinIO needs; Amazon S3 uses the host name.</summary>
     public bool ForcePathStyle { get; set; }

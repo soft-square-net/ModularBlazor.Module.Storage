@@ -21,6 +21,17 @@ public sealed class PlacementSetting : AggregateRoot<Guid>, ITenantOwned
     public string? Prefix { get; private set; }
     /// <summary>Bytes the tenant may keep; null: the host's setting; 0: no limit.</summary>
     public long? Quota { get; private set; }
+
+    /// <summary>The Cool tier's own placement (all three empty: the host's, if any).</summary>
+    public string? CoolConnection { get; private set; }
+    public string? CoolBucket { get; private set; }
+    public string? CoolPrefix { get; private set; }
+
+    /// <summary>The Archive tier's own placement (all three empty: the host's, if any).</summary>
+    public string? ArchiveConnection { get; private set; }
+    public string? ArchiveBucket { get; private set; }
+    public string? ArchivePrefix { get; private set; }
+
     public DateTimeOffset UpdatedAt { get; private set; }
     public string UpdatedBy { get; private set; } = "";
 
@@ -42,6 +53,30 @@ public sealed class PlacementSetting : AggregateRoot<Guid>, ITenantOwned
         UpdatedAt = now;
         UpdatedBy = By(by);
     }
+
+    /// <summary>Sets where one tier other than Hot keeps its blobs (empty: back to the host's setting).</summary>
+    public void SetTier(Core.BlobAggregate.StorageTier tier, string? connection, string? bucket, string? prefix, string by, DateTimeOffset now)
+    {
+        if (tier == Core.BlobAggregate.StorageTier.Hot) throw new DomainException("The Hot tier is the placement itself.");
+        var c = Text(connection, ConnectionLength, "connection");
+        var b = Text(bucket, BucketLength, "bucket");
+        var p = (prefix ?? "").Replace('\\', '/').Trim().Trim('/');
+        var pre = p.Length == 0 ? null : Text(p + "/", PrefixLength, "prefix");
+        if (pre is not null && (pre.Contains('|') || pre.Contains("//") || pre.Split('/').Any(s => s is "." or "..")))
+            throw new DomainException("The prefix may not contain '|', empty segments, '.' or '..'.");
+        if (c is not null && c.Contains('|')) throw new DomainException("A connection name may not contain '|'.");
+        if (tier == Core.BlobAggregate.StorageTier.Cool) (CoolConnection, CoolBucket, CoolPrefix) = (c, b, pre);
+        else (ArchiveConnection, ArchiveBucket, ArchivePrefix) = (c, b, pre);
+        UpdatedAt = now;
+        UpdatedBy = By(by);
+    }
+
+    /// <summary>Whether a tier other than Hot has a placement of its own.</summary>
+    public bool HasTiers => CoolConnection is not null || CoolBucket is not null || ArchiveConnection is not null || ArchiveBucket is not null;
+
+    /// <summary>Whether nothing is set any more (the row can go).</summary>
+    public bool IsEmpty => Connection is null && Bucket is null && Prefix is null && Quota is null
+        && !HasTiers;
 
     private static string? Text(string? value, int max, string what)
     {

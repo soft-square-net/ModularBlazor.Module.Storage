@@ -1,6 +1,7 @@
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.ConnectionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.OfficeAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
@@ -153,6 +154,18 @@ public interface IStorageStore
 
     /// <summary>The tenant's own placement (set by a platform admin), tracked; null when it has none.</summary>
     Task<PlacementSetting?> PlacementSettingAsync(CancellationToken ct);
+
+    /// <summary>The tenant's own connections, by name, tracked.</summary>
+    Task<IReadOnlyList<ConnectionSetting>> ConnectionSettingsAsync(CancellationToken ct);
+
+    /// <summary>The tenant's own connection of this name (case-insensitive), tracked; null when there is none.</summary>
+    Task<ConnectionSetting?> ConnectionSettingAsync(string name, CancellationToken ct);
+
+    /// <summary>The tenant's own connections, read only (not tracked): for building clients.</summary>
+    Task<IReadOnlyList<ConnectionSetting>> ConnectionSettingsReadOnlyAsync(CancellationToken ct);
+
+    /// <summary>Whether a blob, an open upload or a move is still at a location on this connection (so the connection cannot go).</summary>
+    Task<bool> AnythingAtConnectionAsync(string connection, CancellationToken ct);
 
     /// <summary>The tenant's move job that can still do something (running, paused or failed), tracked; null when there is none.</summary>
     Task<MoveJob?> ActiveMoveJobAsync(CancellationToken ct);

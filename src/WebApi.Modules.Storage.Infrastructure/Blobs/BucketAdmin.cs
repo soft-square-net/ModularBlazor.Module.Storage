@@ -6,6 +6,7 @@ using Amazon.S3.Model;
 using Amazon.S3.Util;
 using Ardalis.Result;
 using Microsoft.Extensions.Options;
+using soft.square.net.WebApi.Modules.Storage.Core.ConnectionAggregate;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Buckets;
 
@@ -17,7 +18,7 @@ namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Blobs;
 /// changed setting would leave stale. Errors of the server are answered as results (never thrown at the caller), with
 /// its own message, which never holds the secret.
 /// </summary>
-internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<BlobConnectionsOptions> connections) : IBucketAdmin
+internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<BlobConnectionsOptions> connections, ITenantConnectionSource? tenant = null) : IBucketAdmin
 {
     /// <summary>CORS preflight answers are cached by browsers this long.</summary>
     public const int CorsMaxAgeSeconds = 3600;
@@ -34,9 +35,284 @@ internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<Blo
             list.Add(c.Kind == BlobConnectionKind.Local
                 ? new ConnectionDto(name, "Folder", null, null, null, false, null, false, false, null, c.Root)
                 : new ConnectionDto(name, "S3", Blank(c.ServiceUrl), Blank(c.Region) ?? (Blank(c.ServiceUrl) is null ? "us-east-1" : null),
-                    Blank(c.PublicUrl), c.ForcePathStyle, Mask(c.AccessKey), !string.IsNullOrEmpty(c.SecretKey), c.CreateBucket, Blank(c.StorageClass), null));
+                    Blank(c.PublicUrl), c.ForcePathStyle, Mask(c.AccessKey), !string.IsNullOrEmpty(c.SecretKey), c.CreateBucket, Blank(c.StorageClass), null)
+                {
+                    CredentialMode = (c.CredentialMode ?? (string.IsNullOrWhiteSpace(c.AccessKey) ? Core.ConnectionAggregate.CredentialMode.HostIdentity : Core.ConnectionAggregate.CredentialMode.Keys)).ToString(),
+                    RoleArn = Blank(c.RoleArn),
+                    ExternalId = Blank(c.ExternalId)
+                });
         }
         return list;
+    }
+
+    public async Task<IReadOnlyList<ConnectionDto>> ConnectionsAsync(CancellationToken ct)
+    {
+        var list = Connections().ToList();
+        if (tenant is null) return list;
+        foreach (var own in await tenant.AllAsync(ct))
+        {
+            var c = own.Setting;
+            var dto = new ConnectionDto(c.Name, "S3", c.ServiceUrl, c.Region ?? (c.ServiceUrl is null ? "us-east-1" : null), c.PublicUrl, c.ForcePathStyle,
+                Mask(c.AccessKey), c.HasSecret && own.Problem is null, false, c.StorageClass, null)
+            {
+                Source = "Tenant",
+                Id = c.Id,
+                Provider = c.Provider.ToString(),
+                CredentialMode = c.Mode.ToString(),
+                RoleArn = c.RoleArn,
+                ExternalId = c.ExternalId,
+                RotatedAt = c.RotatedAt,
+                UpdatedAt = c.UpdatedAt
+            };
+            list.RemoveAll(h => h.Name.Equals(c.Name, StringComparison.OrdinalIgnoreCase));
+            list.Add(dto);
+        }
+        return [.. list.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    public async Task<Result<ConnectionProbeDto>> ProbeAsync(string connection, string? bucket, CancellationToken ct)
+    {
+        var found = await FindAsync(connection, ct);
+        return found.Error is { } missing ? Result<ConnectionProbeDto>.NotFound(missing) : await ProbeCoreAsync(found, found.Options, bucket, ct);
+    }
+
+    public async Task<Result<ConnectionProbeDto>> ProbeKeysAsync(string connection, string accessKey, string secretKey, string? bucket, CancellationToken ct)
+    {
+        var found = await FindAsync(connection, ct);
+        if (found.Error is { } missing) return Result<ConnectionProbeDto>.NotFound(missing);
+        if (found.Options is not { Kind: BlobConnectionKind.S3 } s3) return Result<ConnectionProbeDto>.Invalid(new ValidationError("Only an S3 connection has keys."));
+        return await ProbeCoreAsync(found, WithKeys(s3, accessKey, secretKey), bucket, ct, extraSecrets: [accessKey, secretKey]);
+    }
+
+    private static BlobConnectionOptions WithKeys(BlobConnectionOptions o, string accessKey, string secretKey) => new()
+    {
+        Kind = BlobConnectionKind.S3, ServiceUrl = o.ServiceUrl, Region = o.Region, ForcePathStyle = o.ForcePathStyle, PublicUrl = o.PublicUrl,
+        CreateBucket = false, StorageClass = o.StorageClass, CredentialMode = Core.ConnectionAggregate.CredentialMode.Keys,
+        AccessKey = accessKey.Trim(), SecretKey = secretKey
+    };
+
+    private async Task<Result<ConnectionProbeDto>> ProbeCoreAsync(Found found, BlobConnectionOptions? options, string? bucket, CancellationToken ct,
+        string?[]? extraSecrets = null)
+    {
+        bucket = Blank(bucket);
+        if (bucket is not null && BucketNames.Problem(bucket) is { } problem) return Result<ConnectionProbeDto>.Invalid(new ValidationError(problem));
+        var watch = Stopwatch.StartNew();
+        var steps = new List<ProbeStepDto>();
+        var secrets = Secrets(found, extraSecrets);
+        try
+        {
+            if (options is not { Kind: BlobConnectionKind.S3 })
+            {
+                var test = await TestAsync(found.Name, ct);
+                if (!test.IsSuccess) return Carry<ConnectionTestDto, ConnectionProbeDto>(test);
+                steps.Add(new ProbeStepDto("folder", test.Value.Ok ? "ok" : "failed", test.Value.Message));
+                return new ConnectionProbeDto(found.Name, null, test.Value.Ok, watch.ElapsedMilliseconds, steps);
+            }
+            using var client = BlobStores.Client(options, options.ServiceUrl);
+            using var presigner = string.IsNullOrWhiteSpace(options.PublicUrl) ? null : BlobStores.Client(options, options.PublicUrl);
+            if (bucket is null)
+            {
+                try
+                {
+                    var listed = await client.ListBucketsAsync(new ListBucketsRequest(), ct);
+                    steps.Add(new ProbeStepDto("list-buckets", "ok", $"The server answered; {listed.Buckets?.Count ?? 0} bucket(s)."));
+                }
+                catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.Forbidden || e.ErrorCode is "AccessDenied")
+                {
+                    steps.Add(new ProbeStepDto("list-buckets", "info", "These keys cannot list buckets. That is fine for keys limited to one bucket: choose the bucket and test again."));
+                }
+            }
+            else
+            {
+                if (!await ProbeStep(steps, "head-bucket", secrets, async () =>
+                    {
+                        await client.HeadBucketAsync(new HeadBucketRequest { BucketName = bucket }, ct);
+                        return $"The bucket '{bucket}' is there and these keys may use it.";
+                    })) return Done(found, bucket, steps, watch);
+
+                var key = $".probe/{Guid.NewGuid():N}";
+                const string body = "modularblazor-storage-probe";
+                var wrote = await ProbeStep(steps, "put-object", secrets, async () =>
+                {
+                    await client.PutObjectAsync(new PutObjectRequest { BucketName = bucket, Key = key, ContentBody = body }, ct);
+                    return "Wrote a probe object.";
+                });
+                if (wrote)
+                {
+                    await ProbeStep(steps, "get-object", secrets, async () =>
+                    {
+                        using var response = await client.GetObjectAsync(new GetObjectRequest { BucketName = bucket, Key = key }, ct);
+                        using var reader = new StreamReader(response.ResponseStream);
+                        var text = await reader.ReadToEndAsync(ct);
+                        if (text != body) throw new InvalidOperationException("The probe object came back different.");
+                        return "Read the probe object back.";
+                    });
+                    await ProbeStep(steps, "delete-object", secrets, async () =>
+                    {
+                        await client.DeleteObjectAsync(new DeleteObjectRequest { BucketName = bucket, Key = key }, ct);
+                        return "Deleted the probe object.";
+                    });
+                }
+                await ProbeStep(steps, "presign", secrets, () =>
+                {
+                    var link = (presigner ?? client).GetPreSignedURL(new GetPreSignedUrlRequest
+                    {
+                        BucketName = bucket, Key = ".probe/none", Expires = DateTime.UtcNow.AddMinutes(1),
+                        Protocol = ((presigner ?? client).Config.ServiceURL ?? "").StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? Protocol.HTTP : Protocol.HTTPS
+                    });
+                    return Task.FromResult(link.Length > 0 ? "Signed a download link." : throw new InvalidOperationException("No link."));
+                });
+            }
+        }
+        catch (Exception e) when (e is AmazonS3Exception or Amazon.Runtime.AmazonServiceException or HttpRequestException or IOException or UnauthorizedAccessException
+                                      or Amazon.Runtime.AmazonClientException or InvalidOperationException)
+        {
+            steps.Add(new ProbeStepDto("connect", "failed", Describe(e, secrets)));
+        }
+        return Done(found, bucket, steps, watch);
+    }
+
+    private static ConnectionProbeDto Done(Found found, string? bucket, List<ProbeStepDto> steps, Stopwatch watch) =>
+        new(found.Name, bucket, steps.All(s => s.Status != "failed"), watch.ElapsedMilliseconds, steps);
+
+    /// <summary>Runs one probe step; its failure becomes a step (with the server's message, keys taken out), and stops nothing else.</summary>
+    private static async Task<bool> ProbeStep(List<ProbeStepDto> steps, string name, string?[] secrets, Func<Task<string>> run)
+    {
+        try
+        {
+            steps.Add(new ProbeStepDto(name, "ok", await run()));
+            return true;
+        }
+        catch (Exception e) when (e is AmazonS3Exception or Amazon.Runtime.AmazonServiceException or HttpRequestException or IOException
+                                      or Amazon.Runtime.AmazonClientException or InvalidOperationException)
+        {
+            var hint = e is AmazonS3Exception { StatusCode: HttpStatusCode.NotFound } && name == "head-bucket" ? "There is no such bucket on this connection." : null;
+            steps.Add(new ProbeStepDto(name, "failed", hint ?? Describe(e, secrets)));
+            return false;
+        }
+    }
+
+    private static string?[] Secrets(Found found, string?[]? extra = null) =>
+        [found.Options?.AccessKey, found.Options?.SecretKey, .. extra ?? []];
+
+    public async Task<Result<BucketCreatedDto>> CreateAsync(string connection, string bucket, BucketCreateOptions options, CancellationToken ct)
+    {
+        var name = (bucket ?? "").Trim();
+        if (BucketNames.Problem(name) is { } bad) return Result<BucketCreatedDto>.Invalid(new ValidationError(bad));
+        if (options.Problem() is { } wrong) return Result<BucketCreatedDto>.Invalid(new ValidationError(wrong));
+        var found = await FindAsync(connection, ct);
+        if (found.Error is { } missing) return Result<BucketCreatedDto>.NotFound(missing);
+        if (found.Options is not { Kind: BlobConnectionKind.S3 } s3) return Result<BucketCreatedDto>.Invalid(new ValidationError("Only an S3 connection has buckets with options."));
+        var oneTime = !string.IsNullOrWhiteSpace(options.AdminAccessKey);
+        var effective = oneTime ? WithKeys(s3, options.AdminAccessKey!, options.AdminSecretKey!) : s3;
+        string?[] secrets = [s3.AccessKey, s3.SecretKey, options.AdminAccessKey, options.AdminSecretKey];
+
+        var done = await RunAsync<BucketCreatedDto?>(ct, connection, name,
+            folder: _ => throw new NotSupportedException(),
+            s3: async client =>
+            {
+                if (await AmazonS3Util.DoesS3BucketExistV2Async(client, name)) return null;
+                await client.PutBucketAsync(new PutBucketRequest { BucketName = name, UseClientRegion = true, ObjectLockEnabledForBucket = options.ObjectLock }, ct);
+                var steps = new List<ProbeStepDto> { new("create-bucket", "ok", $"Made the bucket '{name}'.") };
+
+                await Apply(steps, "block-public-access", secrets, async () =>
+                {
+                    await client.PutPublicAccessBlockAsync(new PutPublicAccessBlockRequest
+                    {
+                        BucketName = name,
+                        PublicAccessBlockConfiguration = new PublicAccessBlockConfiguration
+                        {
+                            BlockPublicAcls = true, IgnorePublicAcls = true, BlockPublicPolicy = true, RestrictPublicBuckets = true
+                        }
+                    }, ct);
+                    return "Public access is blocked.";
+                });
+                if (options.Encryption != BucketEncryption.None)
+                    await Apply(steps, "encryption", secrets, async () =>
+                    {
+                        var kms = options.Encryption == BucketEncryption.Kms;
+                        await client.PutBucketEncryptionAsync(new PutBucketEncryptionRequest
+                        {
+                            BucketName = name,
+                            ServerSideEncryptionConfiguration = new ServerSideEncryptionConfiguration
+                            {
+                                ServerSideEncryptionRules =
+                                [
+                                    new ServerSideEncryptionRule
+                                    {
+                                        ServerSideEncryptionByDefault = new ServerSideEncryptionByDefault
+                                        {
+                                            ServerSideEncryptionAlgorithm = kms ? ServerSideEncryptionMethod.AWSKMS : ServerSideEncryptionMethod.AES256,
+                                            ServerSideEncryptionKeyManagementServiceKeyId = kms ? Blank(options.KmsKeyId) : null
+                                        },
+                                        BucketKeyEnabled = kms
+                                    }
+                                ]
+                            }
+                        }, ct);
+                        return kms ? "Objects are encrypted with KMS." : "Objects are encrypted (SSE-S3).";
+                    });
+                if (options.ObjectLock)
+                {
+                    // Object lock turned versioning on when the bucket was made.
+                    steps.Add(new ProbeStepDto("versioning", "ok", "Versioning is on (object lock needs it)."));
+                    if (options.ObjectLockDays is { } days)
+                        await Apply(steps, "object-lock", secrets, async () =>
+                        {
+                            await client.PutObjectLockConfigurationAsync(new PutObjectLockConfigurationRequest
+                            {
+                                BucketName = name,
+                                ObjectLockConfiguration = new ObjectLockConfiguration
+                                {
+                                    ObjectLockEnabled = ObjectLockEnabled.Enabled,
+                                    Rule = new ObjectLockRule { DefaultRetention = new DefaultRetention { Mode = ObjectLockRetentionMode.Governance, Days = days } }
+                                }
+                            }, ct);
+                            return $"Objects are locked for {days} days (governance mode: an admin can bypass it).";
+                        });
+                    else steps.Add(new ProbeStepDto("object-lock", "ok", "Object lock is on; no default retention."));
+                }
+                else if (options.Versioning)
+                    await Apply(steps, "versioning", secrets, async () =>
+                    {
+                        await client.PutBucketVersioningAsync(new PutBucketVersioningRequest
+                        {
+                            BucketName = name, VersioningConfig = new S3BucketVersioningConfig { Status = VersionStatus.Enabled }
+                        }, ct);
+                        return "Versioning is on.";
+                    });
+                if (options.Tags is { Count: > 0 })
+                    await Apply(steps, "tags", secrets, async () =>
+                    {
+                        await client.PutBucketTaggingAsync(new PutBucketTaggingRequest
+                        {
+                            BucketName = name,
+                            TagSet = [.. options.Tags.Select(t => new Tag { Key = t.Key.Trim(), Value = (t.Value ?? "").Trim() })]
+                        }, ct);
+                        return $"Tagged with {options.Tags.Count} tag(s).";
+                    });
+                return new BucketCreatedDto(name, DateTimeOffset.UtcNow, steps);
+            },
+            with: _ => effective);
+        if (!done.IsSuccess) return Carry<BucketCreatedDto?, BucketCreatedDto>(done);
+        return done.Value is { } created ? created : Result<BucketCreatedDto>.Conflict($"The bucket '{name}' already exists on '{found.Name}'.");
+    }
+
+    /// <summary>One setting of a new bucket: its failure is reported as a step, the bucket stays.</summary>
+    private static async Task Apply(List<ProbeStepDto> steps, string name, string?[] secrets, Func<Task<string>> run)
+    {
+        try
+        {
+            steps.Add(new ProbeStepDto(name, "ok", await run()));
+        }
+        catch (AmazonS3Exception e) when (IsNotImplemented(e))
+        {
+            steps.Add(new ProbeStepDto(name, "skipped", "This server does not support it."));
+        }
+        catch (Exception e) when (e is AmazonS3Exception or Amazon.Runtime.AmazonServiceException or HttpRequestException or Amazon.Runtime.AmazonClientException)
+        {
+            steps.Add(new ProbeStepDto(name, "failed", Describe(e, secrets)));
+        }
     }
 
     /// <summary>An access key with all but its last four characters hidden (an AWS key id is not a secret, but needs no showing).</summary>
@@ -49,7 +325,7 @@ internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<Blo
 
     public async Task<Result<ConnectionTestDto>> TestAsync(string connection, CancellationToken ct)
     {
-        var found = Find(connection);
+        var found = await FindAsync(connection, ct);
         if (found.Error is { } missing) return Result<ConnectionTestDto>.NotFound(missing);
         var watch = Stopwatch.StartNew();
         try
@@ -76,12 +352,12 @@ internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<Blo
         catch (Exception e) when (e is AmazonS3Exception or Amazon.Runtime.AmazonServiceException or HttpRequestException or IOException or UnauthorizedAccessException
                                       or Amazon.Runtime.AmazonClientException)
         {
-            return new ConnectionTestDto(found.Name, false, watch.ElapsedMilliseconds, Describe(e), null);
+            return new ConnectionTestDto(found.Name, false, watch.ElapsedMilliseconds, Describe(e, Secrets(found)), null);
         }
     }
 
     public Task<Result<IReadOnlyList<(string Name, DateTimeOffset? CreatedAt)>>> ListAsync(string connection, CancellationToken ct) =>
-        RunAsync<IReadOnlyList<(string, DateTimeOffset?)>>(connection, null,
+        RunAsync<IReadOnlyList<(string, DateTimeOffset?)>>(ct, connection, null,
             folder: root => Directory.Exists(root)
                 ? Directory.GetDirectories(root).Select(d => new DirectoryInfo(d)).Where(d => !d.Name.StartsWith('.'))
                     .Select(d => (d.Name, (DateTimeOffset?)new DateTimeOffset(d.CreationTimeUtc, TimeSpan.Zero))).ToList()
@@ -94,14 +370,14 @@ internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<Blo
             });
 
     public Task<Result<bool>> ExistsAsync(string connection, string bucket, CancellationToken ct) =>
-        RunAsync(connection, bucket,
+        RunAsync(ct, connection, bucket,
             folder: root => Directory.Exists(Path.Combine(root, bucket)),
             s3: client => AmazonS3Util.DoesS3BucketExistV2Async(client, bucket));
 
     public async Task<Result> CreateAsync(string connection, string bucket, CancellationToken ct)
     {
-        var found = Find(connection);
-        var done = await RunAsync(connection, bucket,
+        var found = await FindAsync(connection, ct);
+        var done = await RunAsync(ct, connection, bucket,
             folder: root =>
             {
                 var path = Path.Combine(root, bucket);
@@ -122,7 +398,7 @@ internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<Blo
 
     public async Task<Result> DeleteAsync(string connection, string bucket, CancellationToken ct)
     {
-        var done = await RunAsync(connection, bucket,
+        var done = await RunAsync(ct, connection, bucket,
             folder: root =>
             {
                 var path = Path.Combine(root, bucket);
@@ -152,7 +428,7 @@ internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<Blo
     }
 
     public Task<Result<BucketAccessDto>> GetAccessAsync(string connection, string bucket, CancellationToken ct) =>
-        RunAsync(connection, bucket,
+        RunAsync(ct, connection, bucket,
             folder: _ => throw new NotSupportedException(),
             s3: async client =>
             {
@@ -174,7 +450,7 @@ internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<Blo
             });
 
     public async Task<Result> SetPublicReadAsync(string connection, string bucket, bool publicRead, CancellationToken ct) =>
-        Failed(await RunAsync(connection, bucket,
+        Failed(await RunAsync(ct, connection, bucket,
             folder: _ => throw new NotSupportedException(),
             s3: async client =>
             {
@@ -185,7 +461,7 @@ internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<Blo
             }), allowOk: true);
 
     public async Task<Result> SetCorsAsync(string connection, string bucket, IReadOnlyList<string> origins, CancellationToken ct) =>
-        Failed(await RunAsync(connection, bucket,
+        Failed(await RunAsync(ct, connection, bucket,
             folder: _ => throw new NotSupportedException(),
             s3: async client =>
             {
@@ -290,10 +566,12 @@ internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<Blo
 
     private sealed record Found(string Name, BlobConnectionOptions? Options, string? Error);
 
-    private Found Find(string connection)
+    private async Task<Found> FindAsync(string connection, CancellationToken ct)
     {
         var name = (connection ?? "").Trim();
         if (name.Equals(BlobLocations.LocalDisk, StringComparison.OrdinalIgnoreCase)) return new Found(BlobLocations.LocalDisk, null, null);
+        if (tenant is not null && await tenant.FindAsync(name, ct) is { } own)
+            return own.Options is null ? new Found(own.Name, null, own.Problem) : new Found(own.Name, own.Options, null);
         return connections.Value.Connections.FirstOrDefault(c => c.Key.Equals(name, StringComparison.OrdinalIgnoreCase)) is { Value: { } options } pair
             ? new Found(pair.Key, options, null)
             : new Found(name, null, $"The connection '{name}' is not configured (Storage:Connections:{name}).");
@@ -301,16 +579,18 @@ internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<Blo
 
     private string Root(Found found) => found.Options is null ? local.Value.ResolvedRoot : found.Options.Root ?? "";
 
-    private async Task<Result<T>> RunAsync<T>(string connection, string? bucket, Func<string, T> folder, Func<AmazonS3Client, Task<T>> s3)
+    private async Task<Result<T>> RunAsync<T>(CancellationToken ct, string connection, string? bucket, Func<string, T> folder, Func<AmazonS3Client, Task<T>> s3,
+        Func<BlobConnectionOptions, BlobConnectionOptions>? with = null)
     {
-        var found = Find(connection);
+        var found = await FindAsync(connection, ct);
         if (found.Error is { } missing) return Result<T>.NotFound(missing);
         if (bucket is not null && BucketNames.Problem(bucket) is { } problem) return Result<T>.Invalid(new ValidationError(problem));
         try
         {
             if (found.Options is { Kind: BlobConnectionKind.S3 } options)
             {
-                using var client = BlobStores.Client(options, options.ServiceUrl);
+                var used = with is null ? options : with(options);
+                using var client = BlobStores.Client(used, used.ServiceUrl);
                 return await s3(client);
             }
             if (found.Options is null) return Result<T>.Invalid(new ValidationError("The module's own disk has no buckets."));
@@ -331,20 +611,31 @@ internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<Blo
         }
         catch (AmazonS3Exception e) when (e.StatusCode is HttpStatusCode.Forbidden)
         {
-            return Result<T>.Forbidden($"The server refused the connection's keys: {Describe(e)}");
+            return Result<T>.Forbidden($"The server refused the connection's keys: {Describe(e, Secrets(found))}");
         }
         catch (AmazonS3Exception e) when (e.ErrorCode is "BucketAlreadyExists" or "BucketAlreadyOwnedByYou" or "BucketNotEmpty" || e.StatusCode is HttpStatusCode.Conflict)
         {
-            return Result<T>.Conflict(Describe(e));
+            return Result<T>.Conflict(Describe(e, Secrets(found)));
         }
         catch (Exception e) when (e is Amazon.Runtime.AmazonServiceException or Amazon.Runtime.AmazonClientException or HttpRequestException or IOException or UnauthorizedAccessException)
         {
-            return Result<T>.Error(new ErrorList([Describe(e)]));
+            return Result<T>.Error(new ErrorList([Describe(e, Secrets(found))]));
         }
     }
 
     private static bool IsNotImplemented(AmazonS3Exception e) =>
         e.StatusCode == HttpStatusCode.NotImplemented || e.ErrorCode is "NotImplemented" or "NotImplementedException";
+
+    /// <summary>A failed result as a failed result of another type.</summary>
+    private static Result<TTo> Carry<TFrom, TTo>(Result<TFrom> result) => result.Status switch
+    {
+        ResultStatus.NotFound => Result<TTo>.NotFound([.. result.Errors]),
+        ResultStatus.Invalid => Result<TTo>.Invalid([.. result.ValidationErrors]),
+        ResultStatus.Forbidden => Result<TTo>.Forbidden([.. result.Errors]),
+        ResultStatus.Conflict => Result<TTo>.Conflict([.. result.Errors]),
+        ResultStatus.Ok => throw new InvalidOperationException("Only a failed result converts."),
+        _ => Result<TTo>.Error(new ErrorList([.. result.Errors]))
+    };
 
     private static Result Failed<T>(Result<T> result, bool allowOk = false) => result.Status switch
     {
@@ -357,12 +648,13 @@ internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<Blo
         _ => Result.Error(new ErrorList([.. result.Errors]))
     };
 
-    private static string Describe(Exception e) => e switch
+    /// <summary>The server's own message, with the connection's keys (and anything that looks like a key or a signature) taken out.</summary>
+    internal static string Describe(Exception e, params string?[] secrets) => SecretRedactor.Redact(e switch
     {
         AmazonS3Exception s3 when !string.IsNullOrEmpty(s3.ErrorCode) => $"{s3.ErrorCode}: {s3.Message}",
         _ when e.InnerException is HttpRequestException inner => inner.Message,
         _ => e.Message
-    };
+    }, secrets);
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

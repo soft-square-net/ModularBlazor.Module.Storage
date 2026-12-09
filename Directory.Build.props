@@ -19,6 +19,8 @@
     <ArdalisResultVersion>10.1.0</ArdalisResultVersion>
     <MediatorVersion>3.0.2</MediatorVersion>
     <AwsSdkS3Version>4.0.104.11</AwsSdkS3Version>
+    <!-- AssumeRole connections (AssumeRoleAWSCredentials loads it). -->
+    <AwsSdkSecurityTokenVersion>4.0.101.11</AwsSdkSecurityTokenVersion>
     <!--
       Thumbnails. Six Labors Split License: free for open source and for companies under USD 1M yearly revenue (a free
       community key), otherwise paid. Release builds need the key: set the SixLaborsLicenseKey environment variable

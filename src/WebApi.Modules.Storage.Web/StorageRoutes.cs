@@ -49,8 +49,13 @@ public sealed class StorageRoutes : ICarterModule
         EventEndpoints.Map(storage.MapGroup("").RequirePermission(StoragePermissions.Events, StoragePermissions.Admin));
 
         // Connections, buckets and tenants' placements: platform admins, with or without a tenant.
-        BucketEndpoints.MapPlatform(storage.MapGroup("").RequirePermission(PlatformPermissions.ModulesManage).TenantOptional());
+        var platform = storage.MapGroup("").RequirePermission(PlatformPermissions.ModulesManage).TenantOptional();
+        BucketEndpoints.MapPlatform(platform);
+        ConnectionEndpoints.MapPlatform(platform);
         BucketEndpoints.MapTenant(storage.MapGroup("").RequirePermission(StoragePermissions.Admin, PlatformPermissions.ModulesManage));
+
+        // The tenant's own connections: its connection managers (never while acting), or a platform admin inside the tenant.
+        ConnectionEndpoints.MapTenant(storage.MapGroup("").RequirePermission(StoragePermissions.Connections, PlatformPermissions.ModulesManage));
 
         ItemEndpoints.MapLinks(storage);
         ShareEndpoints.MapAnonymous(storage);

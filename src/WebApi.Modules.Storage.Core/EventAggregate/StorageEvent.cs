@@ -47,6 +47,16 @@ public static class StorageEventTypes
     public const string MoveChanged = "storage.move-changed";
     /// <summary>A move ended on its own; <see cref="StorageEvent.Detail"/> is "completed" or "failed: {reason}" and the progress.</summary>
     public const string MoveFinished = "storage.move-finished";
+    /// <summary>A tenant-owned connection was made; <see cref="StorageEvent.Name"/> is its name, <see cref="StorageEvent.Detail"/> its provider and credential mode (never a key).</summary>
+    public const string ConnectionCreated = "storage.connection-created";
+    /// <summary>A tenant-owned connection's settings changed (not its keys); <see cref="StorageEvent.Detail"/> as for <see cref="ConnectionCreated"/>.</summary>
+    public const string ConnectionUpdated = "storage.connection-updated";
+    /// <summary>A tenant-owned connection's keys were replaced; <see cref="StorageEvent.Detail"/> is the new access key, masked.</summary>
+    public const string ConnectionRotated = "storage.connection-rotated";
+    /// <summary>A tenant-owned connection was removed.</summary>
+    public const string ConnectionDeleted = "storage.connection-deleted";
+    /// <summary>A bucket was made on a tenant-owned connection; <see cref="StorageEvent.Detail"/> is the bucket and what was applied.</summary>
+    public const string BucketCreated = "storage.bucket-created";
 }
 
 /// <summary>

@@ -30,8 +30,14 @@ public static class InfrastructureServiceExtensions
 
         services.Configure<LocalBlobOptions>(settings.GetSection("Storage:Local"));
         services.Configure<BlobConnectionsOptions>(settings.GetSection("Storage"));
-        services.AddSingleton<IBlobStores, BlobStores>();
-        services.AddSingleton<soft.square.net.WebApi.Modules.Storage.UseCases.Buckets.IBucketAdmin, BucketAdmin>();
+        // The stores and their S3 clients are shared; a request sees them through its tenant's own connections.
+        services.AddSingleton<BlobStores>();
+        services.AddSingleton<TenantConnectionCache>(sp => new TenantConnectionCache(sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.AddSingleton<soft.square.net.WebApi.Modules.Storage.UseCases.Buckets.IConnectionCache>(sp => sp.GetRequiredService<TenantConnectionCache>());
+        services.AddScoped<TenantConnectionReader>();
+        services.AddScoped<ITenantConnectionSource>(sp => sp.GetRequiredService<TenantConnectionReader>());
+        services.AddScoped<IBlobStores, ScopedBlobStores>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Buckets.IBucketAdmin, BucketAdmin>();
         services.AddSingleton<IFileScanner, ClamAvScanner>();
         services.AddSingleton<IThumbnailer, ImageSharpThumbnailer>();
         services.AddSingleton<IImageRenderer, ImageSharpRenderer>();

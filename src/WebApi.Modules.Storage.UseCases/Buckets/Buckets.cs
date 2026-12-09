@@ -18,7 +18,7 @@ public sealed class ListConnectionsHandler(IBucketAdmin admin, IPlacementCensus 
     public async ValueTask<Result<IReadOnlyList<ConnectionDto>>> Handle(ListConnectionsQuery query, CancellationToken ct)
     {
         var uses = await census.AllAsync(ct);
-        return admin.Connections()
+        return (await admin.ConnectionsAsync(ct))
             .Select(c => c with { UsedBy = BucketAudit.UsersOf(uses, c.Name, null) })
             .ToList();
     }
@@ -126,14 +126,27 @@ public sealed class SetBucketCorsHandler(IBucketAdmin admin, BucketAudit audit) 
 // The tenant's placement (where its new files go). Read: storage.admin or a platform admin; set: platform admins.
 
 /// <summary>A tenant's own placement setting (null values: the host's).</summary>
-public sealed record OwnPlacementDto(string? Connection, string? Bucket, string? Prefix, long? Quota, DateTimeOffset UpdatedAt, string UpdatedBy);
+public sealed record OwnPlacementDto(string? Connection, string? Bucket, string? Prefix, long? Quota, DateTimeOffset UpdatedAt, string UpdatedBy)
+{
+    public string? CoolConnection { get; init; }
+    public string? CoolBucket { get; init; }
+    public string? CoolPrefix { get; init; }
+    public string? ArchiveConnection { get; init; }
+    public string? ArchiveBucket { get; init; }
+    public string? ArchivePrefix { get; init; }
+}
 
 /// <summary>
 /// Where the tenant's new files go and its quota, as they apply (<see cref="Own"/> over the host's settings), with what it
 /// keeps (<see cref="Used"/>, <see cref="Pending"/> uploads) and the tiers it can use.
 /// </summary>
 public sealed record PlacementDto(string TenantId, string Connection, string ConnectionKind, string? Bucket, string? Prefix, long? Quota,
-    long Used, long Pending, IReadOnlyList<string> Tiers, OwnPlacementDto? Own);
+    long Used, long Pending, IReadOnlyList<string> Tiers, OwnPlacementDto? Own)
+{
+    /// <summary>Where the Cool and Archive tiers write, when they are set (the tenant's own or the host's): connection|bucket|prefix.</summary>
+    public string? CoolLocation { get; init; }
+    public string? ArchiveLocation { get; init; }
+}
 
 public sealed record GetPlacementQuery : IQuery<Result<PlacementDto>>;
 
@@ -147,11 +160,19 @@ public sealed class GetPlacementHandler(IStorageStore store, ITenantContext tena
         var placement = StoragePlacements.Merge(options.Value.PlacementOf(tenantId), own);
         var (used, pending) = await store.UsageAsync(ct);
         var connection = string.IsNullOrWhiteSpace(placement.Connection) ? BlobLocations.LocalDisk : placement.Connection.Trim();
-        var kind = admin.Connections().FirstOrDefault(c => c.Name.Equals(connection, StringComparison.OrdinalIgnoreCase))?.Kind ?? "Unknown";
+        var kind = (await admin.ConnectionsAsync(ct)).FirstOrDefault(c => c.Name.Equals(connection, StringComparison.OrdinalIgnoreCase))?.Kind ?? "Unknown";
         var tiers = Enum.GetValues<Core.BlobAggregate.StorageTier>().Where(t => placement.LocationOf(t) is not null).Select(t => t.ToString()).ToList();
         return new PlacementDto(tenantId, connection, kind, kind == "Disk" ? null : placement.Bucket, kind == "Disk" ? null : BlobLocations.NormalizePrefix(placement.Prefix),
             placement.Limit, used, pending, tiers,
-            own is null ? null : new OwnPlacementDto(own.Connection, own.Bucket, own.Prefix, own.Quota, own.UpdatedAt, own.UpdatedBy));
+            own is null ? null : new OwnPlacementDto(own.Connection, own.Bucket, own.Prefix, own.Quota, own.UpdatedAt, own.UpdatedBy)
+            {
+                CoolConnection = own.CoolConnection, CoolBucket = own.CoolBucket, CoolPrefix = own.CoolPrefix,
+                ArchiveConnection = own.ArchiveConnection, ArchiveBucket = own.ArchiveBucket, ArchivePrefix = own.ArchivePrefix
+            })
+        {
+            CoolLocation = placement.LocationOf(Core.BlobAggregate.StorageTier.Cool),
+            ArchiveLocation = placement.LocationOf(Core.BlobAggregate.StorageTier.Archive)
+        };
     }
 }
 
@@ -171,7 +192,7 @@ public sealed class SetPlacementHandler(IStorageStore store, IBucketAdmin admin,
         var bucket = Blank(command.Bucket);
         if (connection is not null)
         {
-            var known = admin.Connections().FirstOrDefault(c => c.Name.Equals(connection, StringComparison.OrdinalIgnoreCase));
+            var known = (await admin.ConnectionsAsync(ct)).FirstOrDefault(c => c.Name.Equals(connection, StringComparison.OrdinalIgnoreCase));
             if (known is null) return Invalid($"The connection '{connection}' is not configured (Storage:Connections:{connection}).");
             connection = known.Name;
             if (known.Kind == "Disk" && bucket is not null) return Invalid("The module's own disk has no buckets: leave the bucket empty.");
@@ -194,7 +215,7 @@ public sealed class SetPlacementHandler(IStorageStore store, IBucketAdmin admin,
         var before = Describe(own);
         try
         {
-            if (connection is null && bucket is null && Blank(command.Prefix) is null && command.Quota is null)
+            if (connection is null && bucket is null && Blank(command.Prefix) is null && command.Quota is null && own?.HasTiers != true)
             {
                 if (own is not null) store.Remove(own);
                 own = null;
@@ -238,7 +259,8 @@ public sealed class BucketAudit(IAccessScopes access, ILoggerFactory loggers)
 {
     private readonly ILogger _log = loggers.CreateLogger("soft.square.net.WebApi.Modules.Storage.Audit");
 
-    public string Actor => access.UserId ?? "system";
+    /// <summary>The caller, and the person really acting when the caller is impersonated ("mona (by ahmed)").</summary>
+    public string Actor => access.ActorId is { } actor ? $"{access.UserId ?? "system"} (by {actor})" : access.UserId ?? "system";
 
     public void Done(string what, string connection, string bucket) =>
         _log.LogInformation("Storage admin {Actor} {What} {Connection}/{Bucket}.", Actor, what, connection, bucket);
