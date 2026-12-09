@@ -27,13 +27,12 @@ internal static class ConnectionGuard
 /// <summary>The connections as the page shows them: no secret, ever (<see cref="ConnectionDto.HasSecretKey"/> and the masked access key only).</summary>
 public sealed record ListConnectionsOfTenantQuery : IQuery<Result<IReadOnlyList<ConnectionDto>>>;
 
-public sealed class ListConnectionsOfTenantHandler(IBucketAdmin admin, IPlacementCensus census, IStorageStore store)
+public sealed class ListConnectionsOfTenantHandler(IBucketAdmin admin, IPlacementCensus census)
     : IQueryHandler<ListConnectionsOfTenantQuery, Result<IReadOnlyList<ConnectionDto>>>
 {
     public async ValueTask<Result<IReadOnlyList<ConnectionDto>>> Handle(ListConnectionsOfTenantQuery query, CancellationToken ct)
     {
         var uses = await census.AllAsync(ct);
-        var own = await store.PlacementSettingAsync(ct);
         return (await admin.ConnectionsAsync(ct))
             .Select(c => c with { UsedBy = BucketAudit.UsersOf(uses, c.Name, null) })
             .ToList();
