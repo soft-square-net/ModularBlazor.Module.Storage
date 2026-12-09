@@ -115,14 +115,14 @@ public sealed class TenantConnectionTests(MinioServer minio) : IClassFixture<Min
         var cache = new TenantConnectionCache(TimeProvider.System);
 
         await using var acme = _database.For("acme");
-        var reader = new TenantConnectionReader(new StorageStore(acme), new TenantOf("acme"), cache, NullLoggerFactory.Instance, vault);
+        var reader = new TenantConnectionReader(() => new StorageStore(acme), new TenantOf("acme"), cache, NullLoggerFactory.Instance, vault);
         var found = (await reader.FindAsync("archive-hot", Ct))!;
         found.Problem.ShouldBeNull();
         (found.Options!.AccessKey, found.Options.SecretKey, found.Options.ServiceUrl).ShouldBe((Access, Secret, "http://minio:9000"));
         reader.Find("ARCHIVE-HOT").ShouldNotBeNull(); // the synchronous path the stores use
 
         await using var other = _database.For("other");
-        var strangers = new TenantConnectionReader(new StorageStore(other), new TenantOf("other"), cache, NullLoggerFactory.Instance, vault);
+        var strangers = new TenantConnectionReader(() => new StorageStore(other), new TenantOf("other"), cache, NullLoggerFactory.Instance, vault);
         (await strangers.FindAsync("archive-hot", Ct)).ShouldBeNull();
         (await strangers.AllAsync(Ct)).ShouldBeEmpty();
     }
@@ -141,7 +141,7 @@ public sealed class TenantConnectionTests(MinioServer minio) : IClassFixture<Min
         vault.KeyRingLost = true;
 
         await using var acme = _database.For("acme");
-        var reader = new TenantConnectionReader(new StorageStore(acme), new TenantOf("acme"), new TenantConnectionCache(TimeProvider.System), NullLoggerFactory.Instance, vault);
+        var reader = new TenantConnectionReader(() => new StorageStore(acme), new TenantOf("acme"), new TenantConnectionCache(TimeProvider.System), NullLoggerFactory.Instance, vault);
         var found = (await reader.FindAsync("archive-hot", Ct))!;
         found.Options.ShouldBeNull();
         found.Problem.ShouldContain("enter its keys again");
@@ -156,6 +156,24 @@ public sealed class TenantConnectionTests(MinioServer minio) : IClassFixture<Min
     {
         public TenantInfo? Tenant { get; } = new(id, id, TenantStatus.Active, [], "", "");
         public string? ResolvedBy => "test";
+    }
+
+    private sealed class NoTenant : ITenantContext
+    {
+        public TenantInfo? Tenant => null;
+        public string? ResolvedBy => null;
+    }
+
+    [Fact]
+    public async Task WithoutATenantThereAreNoConnectionsAndTheStoreIsNeverMade()
+    {
+        // The anonymous signed link (/links/{token}) runs without a tenant, and the tenant's database context cannot be made then.
+        var reader = new TenantConnectionReader(() => throw new InvalidOperationException("This operation needs a tenant."), new NoTenant(),
+            new TenantConnectionCache(TimeProvider.System), NullLoggerFactory.Instance);
+
+        reader.Find("archive-hot").ShouldBeNull();
+        (await reader.FindAsync("archive-hot", Ct)).ShouldBeNull();
+        (await reader.AllAsync(Ct)).ShouldBeEmpty();
     }
 
     // --- the resolver ---

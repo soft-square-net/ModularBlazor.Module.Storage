@@ -65,6 +65,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
 
             _roots = await Api.GetRootsAsync();
             await LoadExtensionsAsync();
+            await LoadPlacesAsync();
             _self = DotNetObjectReference.Create(this);
             var options = new
             {
@@ -81,7 +82,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
                     new { id = "restore", label = L["Restore"].Value, icon = "undo" },
                     new { id = "versions", label = L["Previous versions"].Value, icon = "clock", single = true },
                     new { id = "emptyBin", label = L["Empty recycle bin"].Value, icon = "delete" },
-                }.Concat(OpenWithMenuItems()).ToArray(),
+                }.Concat(OpenWithMenuItems()).Concat(PlaceMenuItems()).ToArray(),
             };
             _explorer = await runtime.InvokeAsync<IJSObjectReference>("create", "explorer", _host, options, _self);
             _created.TrySetResult(_explorer);
@@ -165,11 +166,13 @@ public partial class Files : ComponentBase, IAsyncDisposable
         new { id = _roots!.Home.Id.ToString(), name = L["My files"].Value, hasChildren = _roots.Home.HasSubfolders, icon = "home" },
         new { id = _roots.Files.Id.ToString(), name = L["Files"].Value, hasChildren = true, icon = "drive" },
         new { id = SharedId, name = L["Shared with me"].Value, hasChildren = false, icon = "share" },
+        .. PlaceEntries(),
         new { id = BinId, name = L["Recycle bin"].Value, hasChildren = false, icon = "delete" },
     ];
 
     private async Task<object> ListAsync(JsonElement request)
     {
+        if (IsPlace(Text(request, "folderId"), out var place, out var key, out var raw)) return await PlaceListAsync(place, key, raw, Text(request, "search")?.Trim());
         _listedFolder = null;
         if (Text(request, "folderId") == BinId) return await BinAsync(Text(request, "search")?.Trim());
         if (Text(request, "folderId") == SharedId) return await SharedWithMeAsync(Text(request, "search")?.Trim());
@@ -233,6 +236,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
 
     private async Task<object> ChildrenAsync(JsonElement request)
     {
+        if (IsPlace(Text(request, "folderId"), out var place, out var key, out var raw)) return await PlaceChildrenAsync(place, key, raw);
         var id = Id(request, "folderId");
         if (id is null) return Array.Empty<object>();
         var view = await Api.ListFolderAsync(id.Value);
@@ -325,6 +329,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
     private async Task<object?> CommandAsync(JsonElement request)
     {
         var command = Text(request, "command") ?? "";
+        if (PlaceOfCommand(request, command) is { } provider) return await PlaceCommandAsync(provider.Api, provider.Key, command, request);
         var items = request.TryGetProperty("items", out var list) && list.ValueKind == JsonValueKind.Array
             ? list.EnumerateArray().Select(Picked.From).OfType<Picked>().ToList()
             : [];
@@ -748,7 +753,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         id = folder.Id.ToString(),
         name = NameOf(folder),
         kind = "folder",
-        deny = FolderDeny(folder.Rights),
+        deny = FolderDeny(folder.Rights).Concat(AllPlaceMenuIds).ToArray(),
     };
 
     private object ToItem(ItemDto item, int folderRights, List<DetailRow>? extra)
@@ -772,7 +777,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
             tooltip = item.Withdrawn is { } t ? item.Name + "\n" + WithdrawnText(t) : null,
             properties = Properties(item, extra),
             deny = ItemDeny(item, folderRights)
-                .Concat(file.IsFolder ? OpenWithIds : _openWith.Deny(file))
+                .Concat(file.IsFolder ? OpenWithIds : _openWith.Deny(file).Concat(AllPlaceMenuIds))
                 .Concat(file.IsFolder || _openWith.Default(file, OpenWithVerbs.Edit) is null ? ["edit"] : [])
                 .Distinct().ToArray(),
         };

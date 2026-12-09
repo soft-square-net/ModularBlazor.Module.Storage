@@ -81,4 +81,12 @@ public static class StorageExtensions
 
     public const string DetailsLookup = "file-details";
     public const string Search = "storage:search";
+
+    /// <summary>
+    /// A place in the explorer's places list, contributed by a module (Archiving's "Central archive"). A module declares a
+    /// dialog with <c>Provides = new[] { "storage:place" }</c> (only its metadata is read: the dialog is never opened) and
+    /// answers the explorer's questions over HTTP under <c>/api/{module}/explorer/</c>, where {module} is the module id
+    /// without "Module." in lower case. See the README, "Places from other modules".
+    /// </summary>
+    public const string Place = "storage:place";
 }

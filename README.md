@@ -716,6 +716,42 @@ several were chosen) besides `{ ids, folderId }`. Keep the `Provides` while olde
 read only that); this Explorer shows the dialog once. Details rows and search stay as they are. Arabic:
 `docs/open-with.ar.md`.
 
+## Places from other modules
+
+A module can add a **place** to the Files explorer (Archiving's "Central archive"): a root in the places list with its own
+rows, details and context-menu commands, without Storage referencing it. With no provider the page is as it was.
+
+**Declare it.** One dialog of the module with `Provides = new[] { "storage:place" }` (`StorageExtensions.Place`). Only its
+metadata is read: the dialog is never opened. The provider's key is its module id without `Module.`, in lower case
+(`Module.Archiving` → `archiving`).
+
+**Answer it.** Four endpoints in the module's own API, under `/api/{key}/explorer/`, called with the user's token and tenant
+(the same gateway client as Storage's own calls). Ids are the provider's own opaque strings; Storage prefixes them (`archiving~c:5e1…`)
+and strips the prefix again, so a provider never sees Storage's ids and the other way round. JSON, camelCase.
+
+| Endpoint | Answer |
+|---|---|
+| `GET place` | `{ id, name, icon?, hasChildren?, menuItems?: [{ id, label, icon?, single? }] }`. Any status but 200 means "no place for this user" (not a connector, no agreement, module off): it is left out. Asked once when the page opens. |
+| `GET list?folderId=&search=` | `{ folder: { id, name }, path?: [{ id, name }], commands?: [ids], items: [{ id, name, kind: "folder"\|"file", size?, contentType?, modified?, created?, hasChildren?, thumbnail?, icon?, type?, tooltip?, properties?: [{ label, value }], commands?: [ids] }] }`. `folderId` is empty for the place itself. `properties` are the details rows (a row with no value is not shown). |
+| `GET children?folderId=` | `[{ id, name, hasChildren? }]`, the folders for the tree. |
+| `POST command` | Body `{ command, folderId?, items: [{ id, name, kind }], args? }`; answer `{ refresh?, open?: url, toast?: { text, kind? } }`: `open` opens a link in a new window (a presigned download), `toast` shows a message, `refresh` reloads the folder, `ask: { dialog, parameters?, title? }` needs the user first (a folder to choose, a reason to write): that module dialog opens, and when it closes with a result the same command is sent again with the dialog's data as `args` (cancelled: nothing happens). A refusal is a problem-details response; its `detail` is shown to the user. |
+
+**What the explorer shows.** The provider's rows are read-only: rename, cut, copy, move, delete, share, Security, Previous versions
+and Edit are hidden on them, and the open folder takes no new folders, uploads or pastes. A row shows only the commands it lists in
+`commands` (the provider's own ids, plus the built-in `open` and `download`; none listed means none shown): that is how a locked
+file hides Download. The provider's menu items are hidden on Storage's own rows, and Storage's file handlers ("open with") on the
+provider's. Visibility trimming is the provider's: it answers only what this caller may see.
+
+A provider that is slow or fails while the page opens is left out for that visit; one that fails on a folder shows its message in the
+explorer's panel, like a folder that cannot be listed. Tests: `tests/Module.Storage.Tests/PlaceTests.cs`.
+
+**Links.** `GET /items/{id}/link` follows the access lists, as the bytes do, except for callers that manage the lifecycle
+(`storage.lifecycle`, or a Storage admin): they need no list entry, as for export tickets, and a withdrawn, unscanned, infected or
+recycled file, or one waiting for a restore, is still refused. The module-signed link it returns (`/links/{token}`, for a tab,
+an `<img>` or a PDF viewer, which send no `X-Tenant`) works without a tenant in the request: the token is the authorization.
+The tenant's own bucket connections are read only when there is a tenant (a link to a file in one of them is a presigned link),
+so the signed route never builds the tenant's database context, which cannot exist without a tenant.
+
 ## Building
 
 Thumbnails use SixLabors.ImageSharp 4, which needs a licence key at build time: set the `SixLaborsLicenseKey`

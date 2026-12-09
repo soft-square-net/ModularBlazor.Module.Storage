@@ -84,7 +84,7 @@ public partial class Files
     }
 
     /// <summary>Every handler's menu entry, for deny lists of the bin and anything that is not a listed file.</summary>
-    private string[] OpenWithIds => [.. _openWith.MenuIds];
+    private string[] OpenWithIds => [.. _openWith.MenuIds, .. AllPlaceMenuIds];
 
     /// <summary>What the explorer knows of an item, for "open with".</summary>
     private StorageFile Remember(ItemDto item)

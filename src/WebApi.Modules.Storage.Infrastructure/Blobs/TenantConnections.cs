@@ -76,8 +76,10 @@ internal sealed class TenantConnectionCache(TimeProvider clock) : IConnectionCac
 /// <summary>
 /// The current tenant's own connections (a scope of the tenant): read from its database, their secret keys unprotected
 /// through <see cref="ISecretVault"/>, and kept in <see cref="TenantConnectionCache"/>. Outside a tenant there are none.
+/// The store is made only when a tenant's connections are read: its database context is the tenant's own and cannot be made
+/// without a tenant, and the anonymous signed link (<c>/links/{token}</c>) runs without one.
 /// </summary>
-internal sealed class TenantConnectionReader(IStorageStore store, ITenantContext tenant, TenantConnectionCache cache, ILoggerFactory loggers,
+internal sealed class TenantConnectionReader(Func<IStorageStore> store, ITenantContext tenant, TenantConnectionCache cache, ILoggerFactory loggers,
     ISecretVault? vault = null) : ITenantConnectionSource
 {
     private readonly ILogger _log = loggers.CreateLogger("soft.square.net.WebApi.Modules.Storage.Audit");
@@ -107,7 +109,7 @@ internal sealed class TenantConnectionReader(IStorageStore store, ITenantContext
     {
         var tenantId = TenantId!;
         var list = new List<TenantConnection>();
-        foreach (var setting in await store.ConnectionSettingsReadOnlyAsync(ct))
+        foreach (var setting in await store().ConnectionSettingsReadOnlyAsync(ct))
         {
             string? secret = null, problem = null;
             if (setting.Mode == CredentialMode.Keys)
