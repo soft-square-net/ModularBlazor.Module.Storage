@@ -117,7 +117,7 @@ internal sealed class BucketAdmin(IOptions<LocalBlobOptions> local, IOptions<Blo
                     var listed = await client.ListBucketsAsync(new ListBucketsRequest(), ct);
                     steps.Add(new ProbeStepDto("list-buckets", "ok", $"The server answered; {listed.Buckets?.Count ?? 0} bucket(s)."));
                 }
-                catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.Forbidden || e.ErrorCode is "AccessDenied")
+                catch (AmazonS3Exception e) when (e.ErrorCode is "AccessDenied" or "AllAccessDisabled") // only a real "not allowed"; bad keys (InvalidAccessKeyId, SignatureDoesNotMatch) fall through to a failure
                 {
                     steps.Add(new ProbeStepDto("list-buckets", "info", "These keys cannot list buckets. That is fine for keys limited to one bucket: choose the bucket and test again."));
                 }
