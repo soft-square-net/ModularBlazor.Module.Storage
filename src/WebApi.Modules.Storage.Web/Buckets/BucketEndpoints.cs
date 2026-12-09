@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Buckets;
+using soft.square.net.WebApi.Modules.Storage.UseCases.Placement;
 
 namespace soft.square.net.WebApi.Modules.Storage.Web.Buckets;
 
@@ -13,6 +14,9 @@ public sealed record SetBucketCorsRequest(IReadOnlyList<string> Origins);
 
 /// <summary>A tenant's own placement; empty values fall back on the host's settings, all empty removes it.</summary>
 public sealed record SetPlacementRequest(string? Connection, string? Bucket, string? Prefix, long? Quota);
+
+/// <summary>Start moving a tenant's existing files; <paramref name="Source"/> limits it to the files in one location ("" is the module's disk).</summary>
+public sealed record StartMoveRequest(string? Source, bool KeepOldCopies);
 
 /// <summary>
 /// Bucket administration (<c>/admin/...</c>). Connections, buckets and every tenant's placement: platform admins
@@ -89,6 +93,32 @@ public static class BucketEndpoints
                     (await sender.Send(new SetPlacementCommand(request.Connection, request.Bucket, request.Prefix, request.Quota), ct)).ToOkResult()))
             .WithName("Storage_SetTenantPlacement")
             .WithSummary("Set where a tenant's new files go (connection, bucket, prefix) and its quota; files already written stay where they are.");
+
+        app.MapGet("/admin/tenants/{tenant}/move", (string tenant, HttpContext http, CancellationToken ct) =>
+                InTenantAsync<Ok<MoveDto>>(http, tenant, async sender => (await sender.Send(new GetMoveQuery(), ct)).ToOkResult()))
+            .WithName("Storage_GetTenantMove")
+            .WithSummary("What moving a tenant's existing files to its placement would do (files elsewhere, by where they are), and the current or last move.");
+
+        app.MapPost("/admin/tenants/{tenant}/move", (string tenant, StartMoveRequest request, HttpContext http, CancellationToken ct) =>
+                InTenantAsync<Ok<MoveDto>>(http, tenant, async sender =>
+                    (await sender.Send(new StartMoveCommand(request.Source, request.KeepOldCopies), ct)).ToOkResult()))
+            .WithName("Storage_StartTenantMove")
+            .WithSummary("Start moving a tenant's existing files to where its placement says, in the background; the old copies keep serving until each new copy is verified. One move at a time (409).");
+
+        app.MapPost("/admin/tenants/{tenant}/move/pause", (string tenant, HttpContext http, CancellationToken ct) =>
+                InTenantAsync<Ok<MoveDto>>(http, tenant, async sender => (await sender.Send(new ControlMoveCommand(MoveControl.Pause), ct)).ToOkResult()))
+            .WithName("Storage_PauseTenantMove")
+            .WithSummary("Pause the running move; what is copied stays copied.");
+
+        app.MapPost("/admin/tenants/{tenant}/move/resume", (string tenant, HttpContext http, CancellationToken ct) =>
+                InTenantAsync<Ok<MoveDto>>(http, tenant, async sender => (await sender.Send(new ControlMoveCommand(MoveControl.Resume), ct)).ToOkResult()))
+            .WithName("Storage_ResumeTenantMove")
+            .WithSummary("Carry on with a paused or failed move.");
+
+        app.MapPost("/admin/tenants/{tenant}/move/cancel", (string tenant, HttpContext http, CancellationToken ct) =>
+                InTenantAsync<Ok<MoveDto>>(http, tenant, async sender => (await sender.Send(new ControlMoveCommand(MoveControl.Cancel), ct)).ToOkResult()))
+            .WithName("Storage_CancelTenantMove")
+            .WithSummary("Stop the move for good; files not yet copied stay where they are (start a new move to finish them).");
     }
 
     public static void MapTenant(IEndpointRouteBuilder app)

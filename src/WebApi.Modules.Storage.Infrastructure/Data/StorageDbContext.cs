@@ -39,6 +39,7 @@ public sealed class StorageDbContext(DbContextOptions<StorageDbContext> options,
     public DbSet<WopiLock> WopiLocks => Set<WopiLock>();
     public DbSet<Hold> Holds => Set<Hold>();
     public DbSet<PlacementSetting> PlacementSettings => Set<PlacementSetting>();
+    public DbSet<MoveJob> MoveJobs => Set<MoveJob>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {

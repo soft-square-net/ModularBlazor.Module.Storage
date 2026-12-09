@@ -165,6 +165,35 @@ internal sealed class StorageStore(StorageDbContext db) : IStorageStore
     public Task<PlacementSetting?> PlacementSettingAsync(CancellationToken ct) =>
         db.Set<PlacementSetting>().OrderBy(p => p.UpdatedAt).FirstOrDefaultAsync(ct);
 
+    public Task<MoveJob?> ActiveMoveJobAsync(CancellationToken ct) =>
+        db.Set<MoveJob>().Where(j => j.Status == MoveStatus.Running || j.Status == MoveStatus.Paused || j.Status == MoveStatus.Failed)
+            .OrderByDescending(j => j.StartedAt).FirstOrDefaultAsync(ct);
+
+    public async Task<MoveJob?> LatestMoveJobAsync(CancellationToken ct) =>
+        await ActiveMoveJobAsync(ct) ?? await db.Set<MoveJob>().OrderByDescending(j => j.UpdatedAt).FirstOrDefaultAsync(ct);
+
+    // A blob's location is null for the module's disk (the empty string is a null on Oracle): compare with null semantics.
+    private IQueryable<Blob> Outside(StorageTier tier, string location)
+    {
+        var at = location.Length == 0 ? null : location;
+        return db.Blobs.Where(b => b.Tier == tier && b.TargetTier == null && b.References > 0 && b.Location != at);
+    }
+
+    public async Task<IReadOnlyList<BlobsAt>> BlobsOutsideAsync(StorageTier tier, string location, CancellationToken ct) =>
+        (await Outside(tier, location).GroupBy(b => b.Location).Select(g => new { Location = g.Key, Count = g.LongCount(), Bytes = g.Sum(b => b.Size) }).ToListAsync(ct))
+        .Select(g => new BlobsAt(g.Location ?? "", g.Count, g.Bytes)).ToList();
+
+    public async Task<IReadOnlyList<Blob>> BlobsToRelocateAsync(StorageTier tier, string location, string? source, int take, CancellationToken ct)
+    {
+        var blobs = Outside(tier, location);
+        if (source is not null)
+        {
+            var from = source.Length == 0 ? null : source;
+            blobs = blobs.Where(b => b.Location == from);
+        }
+        return await blobs.OrderBy(b => b.CreatedAt).Take(take).ToListAsync(ct);
+    }
+
     public void Add<T>(T entity) where T : class => db.Add(entity);
 
     public void Remove<T>(T entity) where T : class => db.Remove(entity);

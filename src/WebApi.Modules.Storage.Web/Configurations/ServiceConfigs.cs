@@ -41,6 +41,7 @@ public static class ServiceConfigs
         services.AddScoped<ImageSources>();
         services.AddScoped<RenditionSweeper>();
         services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Holds.TierMover>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Placement.RelocationMover>();
         services.AddScoped<VersionPruner>();
         services.AddScoped<IDomainEventHandler<ItemEvent>, ItemEventWriter>();
         services.AddHostedService<StorageSweeper>();

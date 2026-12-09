@@ -15,6 +15,9 @@ namespace soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 /// <see cref="Remove"/> stage changes, changes to loaded entities are tracked, <see cref="SaveAsync"/> writes everything
 /// in one transaction.
 /// </summary>
+/// <summary>How many blobs, and how many bytes, are in a location ("" is the module's disk).</summary>
+public sealed record BlobsAt(string Location, long Count, long Bytes);
+
 public interface IStorageStore
 {
     /// <summary>The item and the folders above it, from the top down (item last); null when the item does not exist.</summary>
@@ -150,6 +153,21 @@ public interface IStorageStore
 
     /// <summary>The tenant's own placement (set by a platform admin), tracked; null when it has none.</summary>
     Task<PlacementSetting?> PlacementSettingAsync(CancellationToken ct);
+
+    /// <summary>The tenant's move job that can still do something (running, paused or failed), tracked; null when there is none.</summary>
+    Task<MoveJob?> ActiveMoveJobAsync(CancellationToken ct);
+
+    /// <summary>The tenant's latest move job, tracked (the active one, else the one that ended last); null when it never moved.</summary>
+    Task<MoveJob?> LatestMoveJobAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Blobs of <paramref name="tier"/> in use that are not at <paramref name="location"/> ("" is the module's disk), grouped by
+    /// where they are. Blobs with a tier move waiting are left out: that move puts them where their tier says.
+    /// </summary>
+    Task<IReadOnlyList<BlobsAt>> BlobsOutsideAsync(StorageTier tier, string location, CancellationToken ct);
+
+    /// <summary>Up to <paramref name="take"/> blobs of <paramref name="tier"/> that are not at <paramref name="location"/>, tracked (see <see cref="BlobsOutsideAsync"/>); only those in <paramref name="source"/> when it is given.</summary>
+    Task<IReadOnlyList<Blob>> BlobsToRelocateAsync(StorageTier tier, string location, string? source, int take, CancellationToken ct);
 
     void Add<T>(T entity) where T : class;
 

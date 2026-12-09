@@ -41,6 +41,12 @@ public static class StorageEventTypes
     /// <see cref="StorageEvent.ItemId"/> is empty; <see cref="StorageEvent.Detail"/> is "{old} -> {new}" (connection|bucket|prefix, quota).
     /// </summary>
     public const string PlacementChanged = "storage.placement-changed";
+    /// <summary>A platform admin started moving the tenant's existing files to its placement; <see cref="StorageEvent.Detail"/> is "{files} files, {bytes} bytes" (and the source, when one was chosen).</summary>
+    public const string MoveStarted = "storage.move-started";
+    /// <summary>A move was paused, resumed or cancelled; <see cref="StorageEvent.Detail"/> is that word and the progress.</summary>
+    public const string MoveChanged = "storage.move-changed";
+    /// <summary>A move ended on its own; <see cref="StorageEvent.Detail"/> is "completed" or "failed: {reason}" and the progress.</summary>
+    public const string MoveFinished = "storage.move-finished";
 }
 
 /// <summary>
