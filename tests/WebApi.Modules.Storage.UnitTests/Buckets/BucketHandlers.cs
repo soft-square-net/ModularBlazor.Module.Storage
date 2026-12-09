@@ -27,6 +27,7 @@ public sealed class BucketHandlers
             new ConnectionDto("minio", "S3", "http://minio:9000", null, null, true, "••••user", true, false, null, null),
             new ConnectionDto("files", "Folder", null, null, null, false, null, false, false, null, "/files")
         ]);
+        _admin.ConnectionsAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(_admin.Connections()));
         _census.AllAsync(Arg.Any<CancellationToken>()).Returns(
         [
             new PlacementUse("default", "minio", "storage"),

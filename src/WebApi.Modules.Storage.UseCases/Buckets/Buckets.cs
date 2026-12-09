@@ -260,7 +260,7 @@ public sealed class BucketAudit(IAccessScopes access, ILoggerFactory loggers)
     private readonly ILogger _log = loggers.CreateLogger("soft.square.net.WebApi.Modules.Storage.Audit");
 
     /// <summary>The caller, and the person really acting when the caller is impersonated ("mona (by ahmed)").</summary>
-    public string Actor => access.ActorId is { } actor ? $"{access.UserId ?? "system"} (by {actor})" : access.UserId ?? "system";
+    public string Actor => access.ActorId is { Length: > 0 } actor ? $"{access.UserId ?? "system"} (by {actor})" : access.UserId ?? "system";
 
     public void Done(string what, string connection, string bucket) =>
         _log.LogInformation("Storage admin {Actor} {What} {Connection}/{Bucket}.", Actor, what, connection, bucket);

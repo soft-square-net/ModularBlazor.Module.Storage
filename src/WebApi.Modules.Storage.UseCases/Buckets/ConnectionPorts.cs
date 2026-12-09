@@ -39,7 +39,7 @@ public static partial class SecretRedactor
             if (!string.IsNullOrWhiteSpace(secret) && secret.Trim().Length >= 3)
                 result = result.Replace(secret.Trim(), Mask, StringComparison.Ordinal);
         result = KeyId().Replace(result, Mask);
-        result = Assignment().Replace(result, m => $"{m.Groups[1].Value}{m.Groups[2].Value}{Mask}");
+        result = Assignment().Replace(result, m => $"{m.Groups[1].Value}{Mask}");
         return result;
     }
 
