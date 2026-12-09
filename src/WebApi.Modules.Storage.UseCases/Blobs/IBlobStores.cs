@@ -9,6 +9,23 @@ public interface IBlobStores
 {
     /// <summary>The store of a location; throws when its connection is not configured (any more).</summary>
     IBlobStore Get(string location);
+
+    /// <summary>
+    /// Whose connection <paramref name="connection"/> is for the current tenant: the host's (every tenant has it), the tenant's own
+    /// (only it can read the bytes), or none. The empty name and "local" are the module's disk, the host's.
+    /// </summary>
+    ConnectionOrigin OriginOf(string connection) => ConnectionOrigin.Host;
+}
+
+/// <summary>Whose a connection is (see <see cref="IBlobStores.OriginOf"/>).</summary>
+public enum ConnectionOrigin
+{
+    /// <summary>No connection of this name.</summary>
+    None,
+    /// <summary>The host's (<c>Storage:Connections:{name}</c> or the local disk): every tenant resolves it to the same server.</summary>
+    Host,
+    /// <summary>The tenant's own: another tenant cannot use it, and its name means something else there.</summary>
+    Tenant
 }
 
 public static class BlobLocations
@@ -43,5 +60,30 @@ public static class BlobLocations
     {
         var p = (prefix ?? "").Replace('\\', '/').Trim().Trim('/');
         return p.Length == 0 ? "" : p + "/";
+    }
+}
+
+public static class BlobHashing
+{
+    /// <summary>Reads a blob through and returns its SHA-256 (hex) and length; null when the store has no such object.</summary>
+    public static async Task<(string Sha256, long Length)?> HashAsync(IBlobStore store, string key, CancellationToken ct)
+    {
+        var content = await store.OpenAsync(key, ct);
+        if (content is null) return null;
+        await using var stream = content.Stream;
+        using var hasher = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(81920);
+        long length = 0;
+        try
+        {
+            int n;
+            while ((n = await stream.ReadAsync(buffer.AsMemory(), ct)) > 0)
+            {
+                hasher.AppendData(buffer, 0, n);
+                length += n;
+            }
+        }
+        finally { System.Buffers.ArrayPool<byte>.Shared.Return(buffer); }
+        return (Convert.ToHexString(hasher.GetHashAndReset()), length);
     }
 }

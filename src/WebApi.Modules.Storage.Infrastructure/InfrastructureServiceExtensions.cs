@@ -43,6 +43,7 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<ITenantConnectionSource>(sp => sp.GetRequiredService<TenantConnectionReader>());
         services.AddScoped<IBlobStores, ScopedBlobStores>();
         services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Buckets.IBucketAdmin, BucketAdmin>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Exchange.ITicketFetcher, TicketFetcher>();
         services.AddSingleton<IFileScanner, ClamAvScanner>();
         services.AddSingleton<IThumbnailer, ImageSharpThumbnailer>();
         services.AddSingleton<IImageRenderer, ImageSharpRenderer>();

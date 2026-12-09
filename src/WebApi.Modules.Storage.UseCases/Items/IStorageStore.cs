@@ -1,6 +1,7 @@
 using soft.square.net.WebApi.Modules.Storage.Core.BlobAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.EventAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.ImportAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ConnectionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.OfficeAggregate;
@@ -18,6 +19,9 @@ namespace soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 /// </summary>
 /// <summary>How many blobs, and how many bytes, are in a location ("" is the module's disk).</summary>
 public sealed record BlobsAt(string Location, long Count, long Bytes);
+
+/// <summary>What the fixity job knows: blobs in use with a checksum, without one, whose last check failed, and the oldest verification of a hashed blob.</summary>
+public sealed record FixityCounts(long Hashed, long Unhashed, long Broken, DateTimeOffset? OldestCheck);
 
 public interface IStorageStore
 {
@@ -181,6 +185,48 @@ public interface IStorageStore
 
     /// <summary>Up to <paramref name="take"/> blobs of <paramref name="tier"/> that are not at <paramref name="location"/>, tracked (see <see cref="BlobsOutsideAsync"/>); only those in <paramref name="source"/> when it is given.</summary>
     Task<IReadOnlyList<Blob>> BlobsToRelocateAsync(StorageTier tier, string location, string? source, int take, CancellationToken ct);
+
+    /// <summary>The folder placements of these folders, tracked.</summary>
+    Task<IReadOnlyList<FolderPlacement>> FolderPlacementsAsync(IReadOnlyCollection<Guid> folderIds, CancellationToken ct);
+
+    /// <summary>A folder's own placement, tracked; null when it has none.</summary>
+    Task<FolderPlacement?> FolderPlacementOfFolderAsync(Guid folderId, CancellationToken ct);
+
+    /// <summary>A folder placement by its id, tracked; null when it is gone.</summary>
+    Task<FolderPlacement?> FolderPlacementAsync(Guid id, CancellationToken ct);
+
+    /// <summary>Whether any blob (or open upload) was written under this folder placement.</summary>
+    Task<bool> AnyBlobUnderPlacementAsync(Guid placementId, CancellationToken ct);
+
+    /// <summary>Whether any folder placement has this tier configured.</summary>
+    Task<bool> AnyFolderPlacementWithTierAsync(Core.BlobAggregate.StorageTier tier, CancellationToken ct);
+
+    /// <summary>Whether a folder placement (or one of its tiers) uses this connection.</summary>
+    Task<bool> AnyFolderPlacementUsesConnectionAsync(string connection, CancellationToken ct);
+
+    /// <summary>Up to <paramref name="take"/> blobs in use without a checksum, oldest first, tracked.</summary>
+    Task<IReadOnlyList<Blob>> BlobsToHashAsync(int take, CancellationToken ct);
+
+    /// <summary>Up to <paramref name="take"/> blobs in use with a checksum last verified before <paramref name="before"/> (or never), longest ago first, tracked.</summary>
+    Task<IReadOnlyList<Blob>> BlobsToVerifyAsync(DateTimeOffset before, int take, CancellationToken ct);
+
+    /// <summary>How many blobs in use have a checksum, have none, and failed their last check; the oldest verification.</summary>
+    Task<FixityCounts> FixityCountsAsync(CancellationToken ct);
+
+    /// <summary>Blobs whose last fixity check failed, newest first.</summary>
+    Task<IReadOnlyList<Blob>> BrokenBlobsAsync(int take, CancellationToken ct);
+
+    /// <summary>The tenant's import of this id, tracked.</summary>
+    Task<ImportJob?> ImportAsync(Guid id, CancellationToken ct);
+
+    /// <summary>The tenant's import made from this ticket (any state), if any.</summary>
+    Task<ImportJob?> ImportOfTicketAsync(Guid ticketId, CancellationToken ct);
+
+    /// <summary>The latest imports, newest first.</summary>
+    Task<IReadOnlyList<ImportJob>> ImportsAsync(int take, CancellationToken ct);
+
+    /// <summary>Up to <paramref name="take"/> imports to run: pending, or running since before <paramref name="staleBefore"/> (their replica died); oldest first, tracked.</summary>
+    Task<IReadOnlyList<ImportJob>> ImportsToRunAsync(DateTimeOffset staleBefore, int take, CancellationToken ct);
 
     void Add<T>(T entity) where T : class;
 

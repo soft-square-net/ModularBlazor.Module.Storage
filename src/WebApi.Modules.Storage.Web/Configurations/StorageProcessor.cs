@@ -79,10 +79,15 @@ internal sealed class StorageProcessor(IServiceProvider services, ITenantDirecto
                 if (done.Scanned + done.Thumbnails > 0)
                     _log.LogInformation("Storage processing of {Tenant}: {Scanned} scanned ({Infected} infected), {Thumbnails} thumbnails.",
                         tenant.Id, done.Scanned, done.Infected, done.Thumbnails);
+                if (done.Hashed + done.Verified + done.FixityFailed > 0)
+                    _log.LogInformation("Storage processing of {Tenant}: {Hashed} checksums taken, {Verified} blobs verified, {Failed} failed their fixity check.",
+                        tenant.Id, done.Hashed, done.Verified, done.FixityFailed);
+                if (done.Imported > 0)
+                    _log.LogInformation("Storage processing of {Tenant}: {Imported} imports ended.", tenant.Id, done.Imported);
                 if (done.Moved > 0)
                     _log.LogInformation("Storage processing of {Tenant}: {Moved} blobs moved.", tenant.Id, done.Moved);
                 more = done.Relocating;
-                if (done.Scanned < ProcessHandler.Batch && done.Thumbnails < ProcessHandler.Batch && !done.Relocating) break;
+                if (done.Scanned < ProcessHandler.Batch && done.Thumbnails < ProcessHandler.Batch && !done.Relocating && done.Hashed < 1 && done.Imported < 1) break;
             }
             if (more) work.Notify(tenant.Id); // the next pass of the move, after the others had their turn
         }

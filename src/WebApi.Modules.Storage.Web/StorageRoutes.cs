@@ -3,10 +3,12 @@ using Carter;
 using soft.square.net.WebApi.Modules.Storage.Web.Access;
 using soft.square.net.WebApi.Modules.Storage.Web.Buckets;
 using soft.square.net.WebApi.Modules.Storage.Web.Events;
+using soft.square.net.WebApi.Modules.Storage.Web.Exchange;
 using soft.square.net.WebApi.Modules.Storage.Web.Holds;
 using soft.square.net.WebApi.Modules.Storage.Web.Images;
 using soft.square.net.WebApi.Modules.Storage.Web.Items;
 using soft.square.net.WebApi.Modules.Storage.Web.Office;
+using soft.square.net.WebApi.Modules.Storage.Web.Placement;
 using soft.square.net.WebApi.Modules.Storage.Web.Quotas;
 using soft.square.net.WebApi.Modules.Storage.Web.Sharing;
 using soft.square.net.WebApi.Modules.Storage.Web.Uploads;
@@ -39,6 +41,8 @@ public sealed class StorageRoutes : ICarterModule
         ImageEndpoints.Map(users);
         OfficeEndpoints.Map(users);
         QuotaEndpoints.Map(users);
+        ExchangeEndpoints.Map(users);
+        PlacementEndpoints.Map(users);
 
         var admins = storage.MapGroup("").RequirePermission(StoragePermissions.Admin);
         AccessEndpoints.MapAdmin(admins);
@@ -63,6 +67,7 @@ public sealed class StorageRoutes : ICarterModule
 
         // The tenant's own connections: its connection managers (never while acting), or a platform admin inside the tenant.
         ConnectionEndpoints.MapTenant(storage.MapGroup("").RequirePermission(StoragePermissions.Connections, PlatformPermissions.ModulesManage));
+        PlacementEndpoints.MapManage(storage.MapGroup("").RequirePermission(StoragePermissions.Connections, PlatformPermissions.ModulesManage));
 
         ItemEndpoints.MapLinks(storage);
         ShareEndpoints.MapAnonymous(storage);

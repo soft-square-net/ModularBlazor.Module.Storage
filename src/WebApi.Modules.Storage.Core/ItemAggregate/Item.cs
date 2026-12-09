@@ -22,7 +22,13 @@ public enum FolderRole
     /// <summary>"Users": holds the home folders. Everyone may pass through it, nobody lists it.</summary>
     Homes,
     /// <summary>A user's home folder, owned by them, not inheriting from "Users".</summary>
-    Home
+    Home,
+    /// <summary>
+    /// A collection: a folder the module (or a service with <c>storage.lifecycle</c>) made to hold one owner's archived files.
+    /// It can have a placement of its own (a bucket and prefix), cannot be renamed, moved or deleted, and its files are charged
+    /// and kept like any others.
+    /// </summary>
+    Collection
 }
 
 /// <summary>
@@ -162,6 +168,19 @@ public sealed class Item : AggregateRoot<Guid>, ITenantOwned
         item.InheritsAccess = false;
         item._entries.Add(AccessEntry.Create(PrincipalKind.User, userId, null, AceType.Allow, StorageRights.FullControl,
             AceInheritance.Subfolders | AceInheritance.Files));
+        return item;
+    }
+
+    /// <summary>
+    /// A collection folder (see <see cref="FolderRole.Collection"/>) in the shared tree or in another collection. It inherits its
+    /// parent's access; nobody can rename, move or delete it.
+    /// </summary>
+    public static Item CreateCollection(Item parent, string name, string by, DateTimeOffset now)
+    {
+        if (parent.Role is not (FolderRole.Root or FolderRole.Normal or FolderRole.Collection))
+            throw new DomainException("A collection lives in the shared files, or in another collection.");
+        var item = New(ItemKind.Folder, parent, name, by, now);
+        item.Role = FolderRole.Collection;
         return item;
     }
 

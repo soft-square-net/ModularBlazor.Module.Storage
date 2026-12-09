@@ -1,6 +1,7 @@
 using soft.square.net.WebApi.Modules.Storage.Core.ConnectionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.ImportAggregate;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using soft.square.net.WebApi.Modules.Storage.Core.AccessControl;
@@ -127,6 +128,13 @@ public sealed class BlobConfiguration : IEntityTypeConfiguration<Blob>
         blob.Property(b => b.Tier).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength).HasDefaultValue(StorageTier.Hot);
         blob.Property(b => b.TargetTier).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
         blob.Property(b => b.Moves).IsConcurrencyToken();
+        blob.Property(b => b.Sha256).HasMaxLength(Blob.Sha256Length);
+        blob.Property(b => b.FixityError).HasMaxLength(Blob.FixityErrorLength);
+        blob.Ignore(b => b.FixityBroken);
+        // The fixity job's queues: blobs without a checksum, and blobs by when they were last verified.
+        blob.HasIndex(b => b.Sha256);
+        blob.HasIndex(b => b.FixityCheckedAt);
+        blob.HasIndex(b => b.PlacementId);
         // The processor's queues.
         blob.HasIndex(b => b.TargetTier);
         blob.HasIndex(b => b.Scan);
@@ -171,6 +179,7 @@ public sealed class UploadSessionConfiguration : IEntityTypeConfiguration<Upload
         upload.Property(u => u.BlobKey).HasMaxLength(FileVersion.BlobKeyLength);
         upload.Property(u => u.Location).HasMaxLength(Blob.LocationLength);
         upload.Property(u => u.ProviderUploadId).HasMaxLength(1024);
+        upload.HasIndex(u => u.PlacementId);
         upload.Property(u => u.Parts).HasMaxLength(UploadSession.PartsLength);
         upload.Property(u => u.CreatedBy).HasMaxLength(Item.UserIdLength);
         upload.Property(u => u.Version).IsConcurrencyToken();
@@ -339,5 +348,50 @@ public sealed class QuotaReconcileRunConfiguration : IEntityTypeConfiguration<Qu
         run.Property(r => r.By).HasMaxLength(QuotaNode.UserIdLength);
         run.Property(r => r.Detail).HasMaxLength(QuotaReconcileRun.DetailLength);
         run.HasIndex(r => new { r.TenantId, r.At });
+    }
+}
+
+public sealed class FolderPlacementConfiguration : IEntityTypeConfiguration<FolderPlacement>
+{
+    public void Configure(EntityTypeBuilder<FolderPlacement> placement)
+    {
+        placement.ToTable("folder_placements");
+        placement.Property(p => p.Id).ValueGeneratedNever();
+        placement.Property(p => p.Connection).HasMaxLength(FolderPlacement.ConnectionLength);
+        placement.Property(p => p.Bucket).HasMaxLength(FolderPlacement.BucketLength);
+        placement.Property(p => p.Prefix).HasMaxLength(FolderPlacement.PrefixLength);
+        placement.Property(p => p.CoolConnection).HasMaxLength(FolderPlacement.ConnectionLength);
+        placement.Property(p => p.CoolBucket).HasMaxLength(FolderPlacement.BucketLength);
+        placement.Property(p => p.CoolPrefix).HasMaxLength(FolderPlacement.PrefixLength);
+        placement.Property(p => p.ArchiveConnection).HasMaxLength(FolderPlacement.ConnectionLength);
+        placement.Property(p => p.ArchiveBucket).HasMaxLength(FolderPlacement.BucketLength);
+        placement.Property(p => p.ArchivePrefix).HasMaxLength(FolderPlacement.PrefixLength);
+        placement.Property(p => p.UpdatedBy).HasMaxLength(FolderPlacement.UserIdLength);
+        placement.Property(p => p.Version).IsConcurrencyToken();
+        placement.HasIndex(p => new { p.TenantId, p.FolderId }).IsUnique();
+    }
+}
+
+public sealed class ImportJobConfiguration : IEntityTypeConfiguration<ImportJob>
+{
+    public void Configure(EntityTypeBuilder<ImportJob> job)
+    {
+        job.ToTable("import_jobs");
+        job.Property(j => j.Id).ValueGeneratedNever();
+        job.Property(j => j.Status).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        job.Property(j => j.Mode).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        job.Property(j => j.Conflict).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        job.Property(j => j.SourceTenant).HasMaxLength(100);
+        job.Property(j => j.FileName).HasMaxLength(ImportJob.NameLength);
+        job.Property(j => j.ContentType).HasMaxLength(Item.ContentTypeLength);
+        job.Property(j => j.Sha256).HasMaxLength(Blob.Sha256Length);
+        job.Property(j => j.Ticket).HasMaxLength(ImportJob.TicketLength);
+        job.Property(j => j.LastError).HasMaxLength(ImportJob.ErrorLength);
+        job.Property(j => j.RequestedBy).HasMaxLength(ImportJob.UserIdLength);
+        job.Property(j => j.Version).IsConcurrencyToken();
+        job.Ignore(j => j.IsActive);
+        // One import per ticket, ever: the second one fails at the database even if two requests raced past the check.
+        job.HasIndex(j => new { j.TenantId, j.TicketId }).IsUnique();
+        job.HasIndex(j => new { j.TenantId, j.Status });
     }
 }

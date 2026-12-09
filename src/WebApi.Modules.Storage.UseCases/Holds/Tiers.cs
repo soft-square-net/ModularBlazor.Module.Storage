@@ -73,7 +73,9 @@ public sealed class SetTierHandler(IStorageStore store, StorageCaller caller, IT
     public async ValueTask<Result<BatchResult>> Handle(SetTierCommand command, CancellationToken ct)
     {
         if (!await caller.ManagesLifecycleAsync(ct)) return Result<BatchResult>.Forbidden(StorageMessages.Denied);
-        if ((await store.PlacementAsync(options.Value, tenant.Required.Id, ct)).LocationOf(command.Tier) is null)
+        var tenantPlacement = await store.PlacementAsync(options.Value, tenant.Required.Id, ct);
+        // Files of a collection with a placement of its own use that placement's tiers; the tenant's tier may not exist at all for them.
+        if (tenantPlacement.LocationOf(command.Tier) is null && !await store.AnyFolderPlacementWithTierAsync(command.Tier, ct))
             return Result<BatchResult>.Invalid(new ValidationError($"The {command.Tier} tier is not configured for this tenant."));
 
         var done = new List<ItemDto>();
@@ -86,8 +88,14 @@ public sealed class SetTierHandler(IStorageStore store, StorageCaller caller, IT
             if (file is null || chain!.Any(i => i.IsDeleted)) { failed.Add(new BatchFailure(id, StorageMessages.NotFound)); continue; }
             if (file.IsFolder) { failed.Add(new BatchFailure(id, "A folder has no bytes: move its files.")); continue; }
             var versions = command.CurrentVersionOnly ? [file.Current!] : file.Versions;
+            var unplaced = false;
             foreach (var blob in await store.BlobsAsync(versions.Select(v => v.BlobKey).Distinct().ToArray(), ct))
+            {
+                var placement = await FolderPlacements.OfBlobAsync(store, tenantPlacement, blob.PlacementId, ct);
+                if (placement?.LocationOf(command.Tier) is null) { unplaced = true; continue; }
                 asked |= blob.RequestTier(command.Tier);
+            }
+            if (unplaced) { failed.Add(new BatchFailure(id, $"The {command.Tier} tier is not configured for where this file is kept.")); continue; }
             done.Add(ItemDto.From(file, StorageRights.None));
         }
         await store.SaveAsync(ct);
@@ -110,12 +118,12 @@ public sealed class TierMover(IStorageStore store, IBlobStores stores, ITenantCo
     /// <returns>How many blobs moved.</returns>
     public async Task<int> MoveAsync(CancellationToken ct)
     {
-        var placement = await store.PlacementAsync(options.Value, tenant.Required.Id, ct);
+        var tenantPlacement = await store.PlacementAsync(options.Value, tenant.Required.Id, ct);
         var moved = 0;
         foreach (var blob in await store.BlobsToMoveAsync(Batch, ct))
         {
             var tier = blob.TargetTier!.Value;
-            var target = placement.LocationOf(tier);
+            var target = (await FolderPlacements.OfBlobAsync(store, tenantPlacement, blob.PlacementId, ct))?.LocationOf(tier);
             if (target is null)
             {
                 _log.LogWarning("Storage: the {Tier} tier is not configured any more; blob {Blob} stays where it is.", tier, blob.Id);

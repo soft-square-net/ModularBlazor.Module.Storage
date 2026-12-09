@@ -42,6 +42,8 @@ public sealed class Blob : AggregateRoot<string>, ITenantOwned
 
     public const int LocationLength = 300;
     public const int ThreatLength = 200;
+    public const int Sha256Length = 64;
+    public const int FixityErrorLength = 300;
 
     public string TenantId { get; set; } = "";
     /// <summary>The store the bytes were written to (<c>connection|bucket|prefix</c>; null: the local disk).</summary>
@@ -59,6 +61,23 @@ public sealed class Blob : AggregateRoot<string>, ITenantOwned
     /// <summary>Images: the size of the upright picture (after the EXIF orientation), measured for renditions; null until then.</summary>
     public int? Width { get; private set; }
     public int? Height { get; private set; }
+
+    /// <summary>
+    /// The SHA-256 of the bytes (64 hex digits), taken when they were written (an upload, an import, a move's copy) or, for blobs
+    /// older than that or too big to read back at once, by the fixity job's first pass; null until then.
+    /// </summary>
+    public string? Sha256 { get; private set; }
+    public DateTimeOffset? HashedAt { get; private set; }
+    /// <summary>The last time the fixity job read the bytes back and compared them to <see cref="Sha256"/> and <see cref="Size"/>.</summary>
+    public DateTimeOffset? FixityCheckedAt { get; private set; }
+    /// <summary>What the last fixity check found wrong (the bytes changed, shrank or are missing); null when it passed or never ran.</summary>
+    public string? FixityError { get; private set; }
+    /// <summary>
+    /// The per-folder placement (<c>FolderPlacement</c>) these bytes were written under, when a folder with a placement of its own
+    /// (an archive collection) decided where they go. Such blobs stay out of the tenant's move to its own placement, and their tiers
+    /// are the folder placement's.
+    /// </summary>
+    public Guid? PlacementId { get; private set; }
 
     /// <summary>The tier the bytes are in (where <see cref="Location"/> points).</summary>
     public StorageTier Tier { get; private set; }
@@ -95,13 +114,59 @@ public sealed class Blob : AggregateRoot<string>, ITenantOwned
 
     /// <param name="scan">A scanner is configured: the bytes wait for it.</param>
     /// <param name="thumbnail">The bytes are an image to make a thumbnail of.</param>
-    public static Blob Create(string key, string location, long size, DateTimeOffset now, bool scan = false, bool thumbnail = false) =>
-        new()
+    /// <param name="sha256">The checksum, when the writer has it (hex).</param>
+    /// <param name="placementId">The folder placement the bytes were written under (see <see cref="PlacementId"/>).</param>
+    public static Blob Create(string key, string location, long size, DateTimeOffset now, bool scan = false, bool thumbnail = false,
+        string? sha256 = null, Guid? placementId = null)
+    {
+        var blob = new Blob
         {
             Id = key, Location = location.Length == 0 ? null : location, Size = size, References = 1, CreatedAt = now,
             Scan = scan ? ScanStatus.Pending : ScanStatus.Clean,
-            Thumbnail = thumbnail ? ThumbnailState.Pending : ThumbnailState.None
+            Thumbnail = thumbnail ? ThumbnailState.Pending : ThumbnailState.None,
+            PlacementId = placementId
         };
+        if (sha256 is not null) blob.Hashed(sha256, now);
+        return blob;
+    }
+
+    /// <summary>The checksum of the bytes, as read at <paramref name="now"/>. Once known it is never replaced (a different value is a fixity failure, not a new truth).</summary>
+    public void Hashed(string sha256, DateTimeOffset now)
+    {
+        var hash = NormalizeHash(sha256);
+        if (Sha256 is not null)
+        {
+            if (!Sha256.Equals(hash, StringComparison.Ordinal)) throw new DomainException("The bytes have a checksum already, and it is a different one.");
+            return;
+        }
+        Sha256 = hash;
+        HashedAt = now;
+    }
+
+    /// <summary>The fixity check read the bytes back and they match.</summary>
+    public void FixityPassed(DateTimeOffset now)
+    {
+        FixityCheckedAt = now;
+        FixityError = null;
+    }
+
+    /// <summary>The fixity check found the bytes wrong (or missing). They are kept as they are for the owner to decide.</summary>
+    public void FixityFailed(string error, DateTimeOffset now)
+    {
+        FixityCheckedAt = now;
+        FixityError = error.Length > FixityErrorLength ? error[..FixityErrorLength] : error;
+    }
+
+    /// <summary>Whether the last fixity check failed.</summary>
+    public bool FixityBroken => FixityError is not null;
+
+    /// <summary>A hex SHA-256 in upper case, or a <see cref="DomainException"/>.</summary>
+    public static string NormalizeHash(string sha256)
+    {
+        var hash = (sha256 ?? "").Trim().ToUpperInvariant();
+        if (hash.Length != Sha256Length || !hash.All(Uri.IsHexDigit)) throw new DomainException("A SHA-256 is 64 hex digits.");
+        return hash;
+    }
 
     public void AddReference() => References++;
 
