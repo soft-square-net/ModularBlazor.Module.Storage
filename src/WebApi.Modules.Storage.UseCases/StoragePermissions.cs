@@ -37,6 +37,13 @@ public static class StoragePermissions
     /// </summary>
     public const string Connections = "storage.connections";
 
+    /// <summary>
+    /// Divide a unit's storage quota among its sub-units, set the unit's default user quota and its users' quotas, and
+    /// bind folders to the unit. Granted on a unit (<c>unit:{id}</c>); a grant covers the units below it, and a manager can
+    /// never give out more than their own unit's limit. Not while acting as another user.
+    /// </summary>
+    public const string QuotaManage = "storage.quota.manage";
+
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(Access, "Use Storage: your home folder, and the folders and files their access lists open to you."),
@@ -45,6 +52,10 @@ public static class StoragePermissions
         new(Lifecycle, "Place and release holds on files and move files between storage tiers: for the services of other modules (Content, Archiving)."),
         new(LegalHolds, "Release legal holds on files, reinstate files withdrawn for legal reasons and read the notes of legal withdrawals."),
         new(Withdraw, "Withdraw (take down) a file or one of its versions so it is never served again, and reinstate it (a legal withdrawal also needs storage.legal-holds)."),
+        new(QuotaManage, "Manage storage quotas of a unit: divide its quota among its sub-units, set its users' quotas and bind folders to it. Granted on a unit; covers the units below it. Not while acting as someone.")
+        {
+            BlockedWhileActing = true
+        },
         new(Connections, "Manage the tenant's own storage connections: enter or replace the keys of an S3 bucket (never shown again), test it, create buckets and attach them. Not while acting as someone.")
         {
             BlockedWhileActing = true

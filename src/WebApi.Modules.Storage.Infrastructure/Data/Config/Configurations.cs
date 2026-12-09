@@ -12,6 +12,7 @@ using soft.square.net.WebApi.Modules.Storage.Core.ItemAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.OfficeAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.QuotaAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ShareAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.UploadAggregate;
 
@@ -45,6 +46,7 @@ public sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
         // A name once per folder (deleted items get a key of their own, so no filtered index is needed on any engine).
         item.HasIndex(i => new { i.TenantId, i.ParentId, i.NameKey }).IsUnique();
         item.HasIndex(i => new { i.TenantId, i.Role });
+        item.HasIndex(i => new { i.TenantId, i.UnitId });
 
         item.OwnsMany(i => i.Entries, entry =>
         {
@@ -292,5 +294,50 @@ public sealed class MoveJobConfiguration : IEntityTypeConfiguration<MoveJob>
         job.Property(j => j.LastError).HasMaxLength(MoveJob.ErrorLength);
         job.Property(j => j.StartedBy).HasMaxLength(MoveJob.UserIdLength);
         job.HasIndex(j => new { j.TenantId, j.Status });
+    }
+}
+
+public sealed class QuotaNodeConfiguration : IEntityTypeConfiguration<QuotaNode>
+{
+    public void Configure(EntityTypeBuilder<QuotaNode> node)
+    {
+        node.ToTable("quota_nodes");
+        node.Property(n => n.Id).ValueGeneratedNever();
+        node.Property(n => n.Scope).HasMaxLength(QuotaNode.ScopeLength);
+        node.Property(n => n.Kind).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        node.Property(n => n.Mode).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        node.Property(n => n.Name).HasMaxLength(QuotaNode.NameLength);
+        node.Property(n => n.UnitPath).HasMaxLength(QuotaNode.PathLength);
+        node.Property(n => n.ParentScope).HasMaxLength(QuotaNode.ScopeLength);
+        node.Property(n => n.WarnAt).HasMaxLength(QuotaNode.WarnLength);
+        node.Property(n => n.SetBy).HasMaxLength(QuotaNode.UserIdLength);
+        node.Property(n => n.Version).IsConcurrencyToken();
+        node.Ignore(n => n.WarnLevels);
+        node.Ignore(n => n.IsEmpty);
+        node.HasIndex(n => new { n.TenantId, n.Scope }).IsUnique();
+    }
+}
+
+public sealed class UsageCounterConfiguration : IEntityTypeConfiguration<UsageCounter>
+{
+    public void Configure(EntityTypeBuilder<UsageCounter> counter)
+    {
+        counter.ToTable("usage_counters");
+        counter.HasKey(c => c.Id);
+        counter.Property(c => c.Id).ValueGeneratedNever();
+        counter.Property(c => c.Scope).HasMaxLength(QuotaNode.ScopeLength);
+        counter.HasIndex(c => new { c.TenantId, c.Scope }).IsUnique();
+    }
+}
+
+public sealed class QuotaReconcileRunConfiguration : IEntityTypeConfiguration<QuotaReconcileRun>
+{
+    public void Configure(EntityTypeBuilder<QuotaReconcileRun> run)
+    {
+        run.ToTable("quota_runs");
+        run.Property(r => r.Id).ValueGeneratedNever();
+        run.Property(r => r.By).HasMaxLength(QuotaNode.UserIdLength);
+        run.Property(r => r.Detail).HasMaxLength(QuotaReconcileRun.DetailLength);
+        run.HasIndex(r => new { r.TenantId, r.At });
     }
 }

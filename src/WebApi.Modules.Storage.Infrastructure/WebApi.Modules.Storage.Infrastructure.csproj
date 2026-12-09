@@ -15,6 +15,8 @@
 
   <ItemGroup>
     <!-- S3 and MinIO. Private: copied into the module's output and loaded in its own load context. -->
+    <!-- Private, like Content's: IUnitDirectory and HttpUnitDirectory read the org tree for the quota tree. -->
+    <PackageReference Include="soft.square.net.Organization.Contracts" Version="$(OrganizationPackagesVersion)" />
     <PackageReference Include="AWSSDK.S3" Version="$(AwsSdkS3Version)" />
     <PackageReference Include="AWSSDK.SecurityToken" Version="$(AwsSdkSecurityTokenVersion)" />
     <!-- Thumbnails (Processing/ImageSharpThumbnailer.cs): pure managed, so it unloads with the module. Private too. -->

@@ -27,6 +27,11 @@ public static class InfrastructureServiceExtensions
         services.AddTenantDbContext<StorageDbContext>();
         services.AddIntegrationEvents<StorageDbContext>(o => o.Source = "storage");
         services.AddScoped<IStorageStore, StorageStore>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Quotas.IQuotaStore, Quotas.QuotaStore>();
+        services.AddHttpContextAccessor();
+        services.AddMemoryCache();
+        services.AddHttpClient(Quotas.OrganizationUnitTree.ClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Quotas.IUnitTree, Quotas.OrganizationUnitTree>();
 
         services.Configure<LocalBlobOptions>(settings.GetSection("Storage:Local"));
         services.Configure<BlobConnectionsOptions>(settings.GetSection("Storage"));

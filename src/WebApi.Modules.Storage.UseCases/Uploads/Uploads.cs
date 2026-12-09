@@ -7,6 +7,7 @@ using soft.square.net.WebApi.Modules.Storage.UseCases.Access;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Processing;
+using soft.square.net.WebApi.Modules.Storage.UseCases.Quotas;
 
 namespace soft.square.net.WebApi.Modules.Storage.UseCases.Uploads;
 
@@ -23,7 +24,7 @@ public sealed record UploadDto(Guid Id, Guid FolderId, string Name, long Size, i
 public sealed record StartUploadCommand(Guid FolderId, string Name, long Size, string? ContentType, NameConflict Conflict) : ICommand<Result<UploadDto>>;
 
 public sealed class StartUploadHandler(IStorageStore store, ItemAccess access, StorageCaller caller, IBlobStores stores, ITenantContext tenant,
-    IOptions<StorageOptions> options) : ICommandHandler<StartUploadCommand, Result<UploadDto>>
+    IOptions<StorageOptions> options, QuotaGate? gate = null) : ICommandHandler<StartUploadCommand, Result<UploadDto>>
 {
     public async ValueTask<Result<UploadDto>> Handle(StartUploadCommand command, CancellationToken ct)
     {
@@ -45,15 +46,33 @@ public sealed class StartUploadHandler(IStorageStore store, ItemAccess access, S
             if (usage.Used + usage.Pending + command.Size > quota) return Result<UploadDto>.Conflict(StorageMessages.QuotaExceeded(quota));
         }
 
+        // The unit's and the person's quotas (and the tenant's as a node): the bytes are reserved now, so parallel uploads cannot all pass.
+        Guid? unit = null;
+        if (gate is not null)
+        {
+            var reserved = await gate.ReserveUploadAsync(folder.Value.Chain, caller.UserId, command.Size, ct);
+            if (!reserved.IsSuccess) return reserved.As<UploadDto>();
+            unit = reserved.Value;
+        }
+
         var location = BlobLocations.Of(placement);
         var blobs = stores.Get(location);
         var key = Blob.NewKey(tenantId, caller.Now);
         var session = UploadSession.Start(folder.Value.Item.Id, name, command.ContentType, command.Size,
             Math.Max(settings.ChunkSize, blobs.MinPartSize), settings.MaxFileSize, command.Conflict, key, location, caller.UserId, caller.Now,
             settings.UploadLifetime);
-        session.UseProviderUpload(await blobs.StartUploadAsync(key, session.ContentType, ct));
-        store.Add(session);
-        await store.SaveAsync(ct);
+        session.Reserved(unit);
+        try
+        {
+            session.UseProviderUpload(await blobs.StartUploadAsync(key, session.ContentType, ct));
+            store.Add(session);
+            await store.SaveAsync(ct);
+        }
+        catch
+        {
+            if (gate is not null) await gate.ReleaseUploadAsync(unit, caller.UserId, command.Size, CancellationToken.None);
+            throw;
+        }
         return UploadDto.From(session);
     }
 }
@@ -98,7 +117,7 @@ public sealed class WriteChunkHandler(IStorageStore store, StorageCaller caller,
 public sealed record CompleteUploadCommand(Guid Id) : ICommand<Result<ItemDto>>;
 
 public sealed class CompleteUploadHandler(IStorageStore store, ItemAccess access, StorageCaller caller, IBlobStores stores, IFileScanner scanner,
-    IStorageWork work, ITenantContext tenant, IOptions<StorageOptions> options)
+    IStorageWork work, ITenantContext tenant, IOptions<StorageOptions> options, QuotaGate? quota = null)
     : ICommandHandler<CompleteUploadCommand, Result<ItemDto>>
 {
     public async ValueTask<Result<ItemDto>> Handle(CompleteUploadCommand command, CancellationToken ct)
@@ -143,6 +162,7 @@ public sealed class CompleteUploadHandler(IStorageStore store, ItemAccess access
         store.Add(Blob.Create(session.BlobKey, session.Location ?? "", session.Size, now, scan == ScanStatus.Pending, thumbnail));
         store.Remove(session);
         await store.SaveAsync(ct);
+        if (quota is not null) await quota.CommitUploadAsync(session.UnitId, session.CreatedBy, session.Size, ct);
         if (scan == ScanStatus.Pending || thumbnail) work.Notify(tenant.Required.Id);
         return ItemDto.From(file, await access.RightsOnChildAsync(folder.Value, file, ct));
     }
@@ -151,7 +171,7 @@ public sealed class CompleteUploadHandler(IStorageStore store, ItemAccess access
 /// <summary>Cancels an upload and drops its bytes.</summary>
 public sealed record CancelUploadCommand(Guid Id) : ICommand<Result>;
 
-public sealed class CancelUploadHandler(IStorageStore store, StorageCaller caller, IBlobStores stores) : ICommandHandler<CancelUploadCommand, Result>
+public sealed class CancelUploadHandler(IStorageStore store, StorageCaller caller, IBlobStores stores, QuotaGate? quota = null) : ICommandHandler<CancelUploadCommand, Result>
 {
     public async ValueTask<Result> Handle(CancelUploadCommand command, CancellationToken ct)
     {
@@ -160,6 +180,7 @@ public sealed class CancelUploadHandler(IStorageStore store, StorageCaller calle
         await stores.Get(found.Value.Location ?? "").AbortUploadAsync(found.Value.BlobKey, found.Value.ProviderUploadId, ct);
         store.Remove(found.Value);
         await store.SaveAsync(ct);
+        if (quota is not null) await quota.ReleaseUploadAsync(found.Value.UnitId, found.Value.CreatedBy, found.Value.Size, ct);
         return Result.Success();
     }
 }

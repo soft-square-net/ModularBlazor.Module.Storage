@@ -59,6 +59,9 @@ public sealed class StorageOptions
     /// <summary>The virus scanner (section "Storage:ClamAV"): ClamAV's clamd, off until a host is set.</summary>
     public ClamAvSettings ClamAV { get; set; } = new();
 
+    /// <summary>The quota tree (section "Storage:Quotas").</summary>
+    public QuotaSettings Quotas { get; set; } = new();
+
     /// <summary>The office editor (section "Storage:Office"): Collabora Online over WOPI, off until its address is set.</summary>
     public OfficeSettings Office { get; set; } = new();
 
@@ -154,4 +157,27 @@ public sealed class ClamAvSettings
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(2);
 
     public bool Enabled => !string.IsNullOrWhiteSpace(Host);
+}
+
+/// <summary>
+/// Section "Storage:Quotas": the unit and user quotas. Counters are always kept; limits below the tenant's are only
+/// enforced once a tenant switches it on (after a reconcile run has corrected the counters), so a deployment starts in
+/// report-only mode.
+/// </summary>
+public sealed class QuotaSettings
+{
+    /// <summary>The default for tenants that did not choose: refuse writes that would pass a unit's or user's limit.</summary>
+    public bool Enforce { get; set; }
+
+    /// <summary>How often the sweeper reconciles a tenant's counters (report only); zero: never.</summary>
+    public TimeSpan ReconcileInterval { get; set; } = TimeSpan.FromDays(1);
+
+    /// <summary>The reconcile job corrects drift on its own (otherwise it only reports it, and an admin corrects it).</summary>
+    public bool AutoCorrect { get; set; }
+
+    /// <summary>The gateway address of Organization's local read API (<c>{this}/api/organization/local/...</c>); empty: no org tree.</summary>
+    public string? OrganizationApiBaseUrl { get; set; }
+
+    /// <summary>How long the org tree is kept before it is read again.</summary>
+    public TimeSpan UnitCache { get; set; } = TimeSpan.FromMinutes(5);
 }

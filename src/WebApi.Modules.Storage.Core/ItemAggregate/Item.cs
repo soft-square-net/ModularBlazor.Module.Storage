@@ -79,6 +79,11 @@ public sealed class Item : AggregateRoot<Guid>, ITenantOwned
     public bool InheritsAccess { get; private set; } = true;
     /// <summary>Folders: anyone may read the files below it, without signing in (published media), at /public/{tenant}/{id}/{name}.</summary>
     public bool IsPublic { get; private set; }
+    /// <summary>
+    /// Folders: the Organization unit whose quota the files below are charged to (inherited down, like access); null: the
+    /// folder above decides. Files are charged to their folder's unit.
+    /// </summary>
+    public Guid? UnitId { get; private set; }
     /// <summary>The item's own (explicit) entries; inherited ones are computed from the folders above.</summary>
     public IReadOnlyList<AccessEntry> Entries => _entries;
 
@@ -440,6 +445,16 @@ public sealed class Item : AggregateRoot<Guid>, ITenantOwned
         _entries.Clear();
         _entries.AddRange(list);
         InheritsAccess = inheritsAccess;
+        Touch(by, now);
+    }
+
+    /// <summary>Binds a folder to a unit (its files, and the folders below with no unit of their own, are charged to it), or unbinds it (null).</summary>
+    public void BindUnit(Guid? unitId, string by, DateTimeOffset now)
+    {
+        if (!IsFolder) throw new DomainException("Only a folder is bound to a unit.");
+        if (Role == FolderRole.Homes) throw new DomainException("The Users folder holds home folders; each is charged to its owner's unit.");
+        if (unitId == Guid.Empty) throw new DomainException("A unit id is needed.");
+        UnitId = unitId;
         Touch(by, now);
     }
 

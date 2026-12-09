@@ -44,6 +44,8 @@ public sealed class UploadSession : AggregateRoot<Guid>, ITenantOwned
     public string? ProviderUploadId { get; private set; }
     /// <summary>The provider's receipts of the parts sent so far (S3 ETags), one per line; null for the local disk.</summary>
     public string? Parts { get; private set; }
+    /// <summary>The unit whose quota holds this upload's reservation (null: the tenant's); released or turned into use when it completes or ends.</summary>
+    public Guid? UnitId { get; private set; }
     public string CreatedBy { get; private set; } = "";
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset ExpiresAt { get; private set; }
@@ -51,6 +53,9 @@ public sealed class UploadSession : AggregateRoot<Guid>, ITenantOwned
 
     public int ChunkCount => Size == 0 ? 0 : (int)((Size + ChunkSize - 1) / ChunkSize);
     public bool IsComplete => Received == Size;
+
+    /// <summary>Remembers where the bytes are reserved (see <see cref="UnitId"/>).</summary>
+    public void Reserved(Guid? unitId) => UnitId = unitId;
 
     public static UploadSession Start(Guid folderId, string name, string? contentType, long size, int chunkSize, long maxFileSize,
         NameConflict conflict, string blobKey, string location, string by, DateTimeOffset now, TimeSpan lifetime)

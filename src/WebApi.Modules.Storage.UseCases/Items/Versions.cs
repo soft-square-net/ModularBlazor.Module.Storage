@@ -8,7 +8,8 @@ namespace soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 /// </summary>
 public sealed record RestoreVersionCommand(Guid Id, int Number) : ICommand<Result<ItemDetail>>;
 
-public sealed class RestoreVersionHandler(IStorageStore store, ItemAccess access, StorageCaller caller) : ICommandHandler<RestoreVersionCommand, Result<ItemDetail>>
+public sealed class RestoreVersionHandler(IStorageStore store, ItemAccess access, StorageCaller caller, Quotas.QuotaGate? quota = null)
+    : ICommandHandler<RestoreVersionCommand, Result<ItemDetail>>
 {
     public async ValueTask<Result<ItemDetail>> Handle(RestoreVersionCommand command, CancellationToken ct)
     {
@@ -18,6 +19,12 @@ public sealed class RestoreVersionHandler(IStorageStore store, ItemAccess access
         if (item.IsFolder || item.Versions.All(v => v.Number != command.Number)) return Result<ItemDetail>.NotFound($"'{item.Name}' has no version {command.Number}.");
 
         var key = item.Versions.First(v => v.Number == command.Number).BlobKey;
+        // The restored version is a new version of the same size: it counts again.
+        if (quota is not null)
+        {
+            var charged = await quota.ChargeFileAsync(item, caller.UserId, item.Versions.First(v => v.Number == command.Number).Size, 1, ct);
+            if (!charged.IsSuccess) return charged.As<ItemDetail>();
+        }
         var blobs = await store.BlobsAsync([key], ct);
         var restored = item.RestoreVersion(command.Number, caller.UserId, caller.Now, blobs.FirstOrDefault()?.Scan ?? ScanStatus.Clean);
         foreach (var blob in blobs) blob.AddReference();
@@ -29,7 +36,8 @@ public sealed class RestoreVersionHandler(IStorageStore store, ItemAccess access
 /// <summary>Removes an earlier version (never the current one); its bytes go when no other version or copy uses them.</summary>
 public sealed record DeleteVersionCommand(Guid Id, int Number) : ICommand<Result<ItemDetail>>;
 
-public sealed class DeleteVersionHandler(IStorageStore store, ItemAccess access, StorageCaller caller, Purger purger) : ICommandHandler<DeleteVersionCommand, Result<ItemDetail>>
+public sealed class DeleteVersionHandler(IStorageStore store, ItemAccess access, StorageCaller caller, Purger purger, Quotas.QuotaGate? quota = null)
+    : ICommandHandler<DeleteVersionCommand, Result<ItemDetail>>
 {
     public async ValueTask<Result<ItemDetail>> Handle(DeleteVersionCommand command, CancellationToken ct)
     {
@@ -42,6 +50,7 @@ public sealed class DeleteVersionHandler(IStorageStore store, ItemAccess access,
             return Result<ItemDetail>.Conflict(Holds.HoldGuard.VersionKept(item.Name, command.Number));
         var removed = item.RemoveVersion(command.Number, caller.UserId, caller.Now);
         await purger.ReleaseAsync(removed.BlobKey, ct); // saves the item too
+        if (quota is not null) await quota.GiveBackVersionsAsync(item, [removed], ct);
         await purger.DeleteUnusedBlobsAsync(ct);
         return await ItemDetails.OfAsync(store, reached.Value, ct);
     }

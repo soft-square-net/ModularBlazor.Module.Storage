@@ -11,7 +11,7 @@ namespace soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 /// </summary>
 public sealed record CopyItemsCommand(IReadOnlyList<Guid> Ids, Guid TargetFolderId) : ICommand<Result<BatchResult>>;
 
-public sealed class CopyItemsHandler(IStorageStore store, ItemAccess access, StorageCaller caller, IOptions<StorageOptions> options)
+public sealed class CopyItemsHandler(IStorageStore store, ItemAccess access, StorageCaller caller, IOptions<StorageOptions> options, Quotas.QuotaGate? quota = null)
     : ICommandHandler<CopyItemsCommand, Result<BatchResult>>
 {
     public async ValueTask<Result<BatchResult>> Handle(CopyItemsCommand command, CancellationToken ct)
@@ -36,7 +36,7 @@ public sealed class CopyItemsHandler(IStorageStore store, ItemAccess access, Sto
             }
             try
             {
-                var copy = await CopyAsync(reached.Value, target.Value.Item, ct);
+                var copy = await CopyAsync(reached.Value, target.Value, ct);
                 if (copy is null) { failed.Add(new BatchFailure(id, $"A copy can create at most {options.Value.MaxCopyItems:N0} items.")); continue; }
                 done.Add(ItemDto.From(copy, await access.RightsOnChildAsync(target.Value, copy, ct)));
             }
@@ -45,8 +45,9 @@ public sealed class CopyItemsHandler(IStorageStore store, ItemAccess access, Sto
         return new BatchResult(done, failed);
     }
 
-    private async Task<Item?> CopyAsync(Reached source, Item destination, CancellationToken ct)
+    private async Task<Item?> CopyAsync(Reached source, Reached target, CancellationToken ct)
     {
+        var destination = target.Item;
         var me = caller.UserId;
         var now = caller.Now;
         var name = await FreeNames.FindAsync(store, destination.Id, source.Item.Name, numberIfTaken: true,
@@ -77,8 +78,21 @@ public sealed class CopyItemsHandler(IStorageStore store, ItemAccess access, Sto
         var blobs = (await store.BlobsAsync(keys.Distinct().ToArray(), ct)).ToDictionary(b => b.Id);
         foreach (var key in keys)
             if (blobs.TryGetValue(key, out var blob)) blob.AddReference();
+        // Copies share the bytes, but every version counts again (decision D16): charged to the destination's unit and the copier.
+        var copiedBytes = created.Where(c => !c.IsFolder).Sum(c => c.Current!.Size);
+        var copiedFiles = created.Count(c => !c.IsFolder);
+        if (quota is not null && copiedFiles > 0)
+        {
+            var charged = await quota.ChargeNewFilesAsync(target.Chain, me, copiedBytes, copiedFiles, ct);
+            if (!charged.IsSuccess) throw new DomainException(string.Join(" ", charged.Errors));
+        }
         foreach (var item in created) store.Add(item);
-        await store.SaveAsync(ct);
+        try { await store.SaveAsync(ct); }
+        catch
+        {
+            if (quota is not null && copiedFiles > 0) await quota.GiveBackNewFilesAsync(target.Chain, me, copiedBytes, copiedFiles, CancellationToken.None);
+            throw;
+        }
         return top;
     }
 

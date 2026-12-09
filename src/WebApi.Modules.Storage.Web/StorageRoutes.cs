@@ -7,6 +7,7 @@ using soft.square.net.WebApi.Modules.Storage.Web.Holds;
 using soft.square.net.WebApi.Modules.Storage.Web.Images;
 using soft.square.net.WebApi.Modules.Storage.Web.Items;
 using soft.square.net.WebApi.Modules.Storage.Web.Office;
+using soft.square.net.WebApi.Modules.Storage.Web.Quotas;
 using soft.square.net.WebApi.Modules.Storage.Web.Sharing;
 using soft.square.net.WebApi.Modules.Storage.Web.Uploads;
 using soft.square.net.WebApi.Modules.Storage.Web.Withdrawals;
@@ -21,6 +22,7 @@ namespace soft.square.net.WebApi.Modules.Storage.Web;
 /// the files' lifecycle (holds and tiers: <c>storage.lifecycle</c> for other modules' services, or Storage users who may read the file)
 /// withdrawals (<c>storage.withdraw</c>, or Storage users who may read the file, to read them)
 /// the event feed (<c>storage.events</c>, for workflow services, or <c>storage.admin</c>)
+/// the quota tree (<c>storage.admin</c> or <c>storage.quota.manage</c> on a unit; everyone who uses Storage reads their own bars)
 /// and bucket administration (<c>platform.modules.manage</c>: connections, buckets, tenants' placements; the tenant's own placement is read by <c>storage.admin</c> too).
 /// </summary>
 public sealed class StorageRoutes : ICarterModule
@@ -36,10 +38,15 @@ public sealed class StorageRoutes : ICarterModule
         ShareEndpoints.Map(users);
         ImageEndpoints.Map(users);
         OfficeEndpoints.Map(users);
+        QuotaEndpoints.Map(users);
 
         var admins = storage.MapGroup("").RequirePermission(StoragePermissions.Admin);
         AccessEndpoints.MapAdmin(admins);
         ItemEndpoints.MapAdmin(admins);
+        QuotaEndpoints.MapAdmin(admins);
+
+        // The Quotas page: Storage admins, and quota managers of units (the use cases check the unit).
+        QuotaEndpoints.MapManage(storage.MapGroup("").RequirePermission(StoragePermissions.Admin, StoragePermissions.QuotaManage));
 
         HoldEndpoints.Map(storage.MapGroup("").RequirePermission(StoragePermissions.Access, StoragePermissions.Admin, StoragePermissions.Lifecycle));
 

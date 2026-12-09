@@ -146,13 +146,17 @@ public sealed class PutWopiFileHandler(WopiAccess wopi, IStorageStore store, Sto
         var item = file.Item;
         var user = file.Ticket.UserId;
         var contentType = file.Version.ContentType ?? OfficeFiles.ContentType(item.Name);
+        // A version another module holds (a published post pins it, a legal hold keeps it) is never overwritten in
+        // place: the save makes a new version instead.
+        var inPlace = held is not null && held.Overwrites(item.CurrentVersion)
+            && !(await store.HoldsOfAsync([item.Id], ct)).Any(h => h.Keeps(item.CurrentVersion));
+        // The unit's and the person's quotas: an in-place save changes the version's size, a new version counts whole.
+        var charged = await writes.ChargeFileAsync(item, user, inPlace ? command.Length - file.Version.Size : command.Length, inPlace ? 0 : 1, ct);
+        if (!charged.IsSuccess) return charged.As<WopiSaveAnswer>();
         var written = await writes.WriteAsync(command.Data, command.Length, contentType, now, ct);
         try
         {
-            // A version another module holds (a published post pins it, a legal hold keeps it) is never overwritten in
-            // place: the save makes a new version instead.
-            if (held is not null && held.Overwrites(item.CurrentVersion)
-                && !(await store.HoldsOfAsync([item.Id], ct)).Any(h => h.Keeps(item.CurrentVersion)))
+            if (inPlace)
             {
                 var replaced = item.RewriteCurrentVersion(written.Key, command.Length, user, now, written.Scan);
                 foreach (var blob in await store.BlobsAsync([replaced], ct)) blob.Release();
@@ -256,6 +260,10 @@ public sealed class PutRelativeWopiFileHandler(WopiAccess wopi, IStorageStore st
 
         var user = file.Ticket.UserId;
         var contentType = OfficeFiles.ContentType(name);
+        var charged = target is not null
+            ? await writes.ChargeFileAsync(target, user, command.Length, 1, ct)
+            : await writes.ChargeNewFileAsync([.. file.Chain.Take(file.Chain.Count - 1)], user, command.Length, ct);
+        if (!charged.IsSuccess) return charged.As<WopiRelativeAnswer>();
         var written = await writes.WriteAsync(command.Data, command.Length, contentType, now, ct);
         try
         {
@@ -334,8 +342,16 @@ public sealed class RenameWopiFileHandler(WopiAccess wopi, IStorageStore store, 
 
 /// <summary>Writing the editor's bytes: size and quota checks, one blob per save, and its cleanup when the save fails.</summary>
 public sealed class WopiWrites(IStorageStore store, IBlobStores stores, IFileScanner scanner, IStorageWork work, ITenantContext tenant,
-    IOptions<StorageOptions> options)
+    IOptions<StorageOptions> options, Quotas.QuotaGate? quota = null)
 {
+    /// <summary>The unit's and the person's quotas for a save of <paramref name="file"/> (see <see cref="Quotas.QuotaGate.ChargeFileAsync"/>).</summary>
+    public Task<Result> ChargeFileAsync(Item file, string user, long bytes, int versions, CancellationToken ct) =>
+        quota is null ? Task.FromResult(Result.Success()) : quota.ChargeFileAsync(file, user, bytes, versions, ct);
+
+    /// <summary>The same for a new file in the folder at the end of <paramref name="folderChain"/>.</summary>
+    public Task<Result> ChargeNewFileAsync(IReadOnlyList<Item> folderChain, string user, long bytes, CancellationToken ct) =>
+        quota is null ? Task.FromResult(Result.Success()) : quota.ChargeNewFilesAsync(folderChain, user, bytes, 1, ct);
+
     public sealed record Written(string Key, string Location, Blob Blob, ScanStatus Scan);
 
     public bool TooLarge(long length) => length > Math.Min(options.Value.Office.MaxFileSize, options.Value.MaxFileSize);
