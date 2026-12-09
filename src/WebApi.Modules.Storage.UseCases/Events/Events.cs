@@ -68,6 +68,8 @@ public static class StorageIntegration
     public const string TierChanged = "storage.tier-changed.v1";
     public const string FileWithdrawn = "storage.file-withdrawn.v1";
     public const string FileReinstated = "storage.file-reinstated.v1";
+    /// <summary>A Deep-tier file's restore is ready: Archiving and Elsa tell the requester.</summary>
+    public const string RestoreReady = "storage.restore-ready.v1";
 
     public static string? TypeOf(string feedType) => feedType switch
     {
@@ -80,6 +82,7 @@ public static class StorageIntegration
         StorageEventTypes.Tiered => TierChanged,
         StorageEventTypes.Withdrawn => FileWithdrawn,
         StorageEventTypes.Reinstated => FileReinstated,
+        StorageEventTypes.RestoreReady => RestoreReady,
         _ => null
     };
 
@@ -87,6 +90,7 @@ public static class StorageIntegration
     {
         StorageEventTypes.Withdrawn => new StorageFileWithdrawn(tenantId, e.ItemId, e.FileVersion, e.Detail ?? "", e.At),
         StorageEventTypes.Reinstated => new StorageFileReinstated(tenantId, e.ItemId, e.FileVersion, e.At),
+        StorageEventTypes.RestoreReady => StorageRestoreReady.From(tenantId, e),
         _ => new StorageItemChanged(e.Type, e.ItemId, e.Kind.ToString(), e.Name, e.ParentId, e.FileVersion, e.By, e.At, e.Detail)
     };
 }
@@ -99,6 +103,24 @@ public sealed record StorageFileWithdrawn(string TenantId, Guid ItemId, int? Ver
 
 /// <summary><c>storage.file-reinstated.v1</c>: a withdrawal ended; nothing is put back in posts automatically.</summary>
 public sealed record StorageFileReinstated(string TenantId, Guid ItemId, int? Version, DateTimeOffset At);
+
+/// <summary>
+/// <c>storage.restore-ready.v1</c>: the restore <see cref="RequestId"/> asked for by <see cref="RequestedBy"/> is ready; the
+/// version can be read until <see cref="AvailableUntil"/>.
+/// </summary>
+public sealed record StorageRestoreReady(string TenantId, Guid RequestId, Guid ItemId, int? Version, string RequestedBy, DateTimeOffset AvailableUntil, DateTimeOffset At)
+{
+    public static string Detail(Guid requestId, string requestedBy, DateTimeOffset until) => $"{requestId:D}|{requestedBy}|{until:O}";
+
+    public static StorageRestoreReady From(string tenantId, ItemEvent e)
+    {
+        var parts = (e.Detail ?? "").Split('|', 3);
+        return new StorageRestoreReady(tenantId, parts.Length > 0 && Guid.TryParse(parts[0], out var id) ? id : Guid.Empty, e.ItemId, e.FileVersion,
+            parts.Length > 1 ? parts[1] : e.By,
+            parts.Length > 2 && DateTimeOffset.TryParse(parts[2], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var until) ? until : e.At,
+            e.At);
+    }
+}
 
 /// <summary>
 /// The data of every <c>storage.*.v1</c> event: <see cref="Change"/> is the feed's type (<c>hold.placed</c>,

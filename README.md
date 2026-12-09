@@ -580,6 +580,34 @@ check and the use). Without a link and without a connection the target can read,
 
 The Explorer shows a collection by its name, like any folder, and has no new text; the pages for placement and import are Archiving's.
 
+### Deep tier, restores and costs
+
+**Deep tier.** `StorageTier.Deep` is a fourth tier after Hot, Cool and Archive, placed like them (`Storage:Default:Deep`, a tenant's, a folder's `deepConnection/deepBucket/deepPrefix`). What it means depends on the connection:
+
+- On an **Amazon S3** connection whose `StorageClass` is `GLACIER` or `DEEP_ARCHIVE`, the bytes cannot be read until a **restore** has made a temporary copy. The mover sets `Blob.RestoreRequired`; every read path (download, share, links, office editing, export tickets, image renditions) answers `409` with the problem extension `code = "restore-required"` until a restore is ready. Fixity and relocation skip such blobs. A connection with a restore class serves only the Deep tier; a file goes to Deep only once scanned; it leaves Deep only while a restored copy can be read.
+- On **MinIO**, any other S3-compatible service or the local disk, Deep is just another place (a bucket or prefix, or a bucket whose ILM rule transitions to a remote tier), read at once. A restore request on such a file is refused ("no restore needed").
+
+`GET /providers/tiers` lists what each provider kind offers (AwsS3, MinIO, S3Compatible, Local): the tiers, their storage classes, and which need a restore. A connection or folder placement that asks for a tier or class the provider does not have is refused. This is the module's own knowledge, not a live query of the provider.
+
+**Restores.** `POST /restores` (anyone who may read the file; `{ itemId, version?, speed?, days?, reason? }`), `GET /restores?all&activeOnly`, `DELETE /restores/{id}` (not yet ready). A request goes Requested → InProgress → Ready (readable for `days`) → Expired (or Failed, Cancelled). The processor asks the provider once per blob (the most days and fastest speed asked), polls every `Storage:Restore:PollInterval`, and when the copy is there announces `storage.restore-ready.v1` (`restoreId`, `requestedBy`, `until`) once per request. A provider that cannot be reached is tried again; a request it never accepts is failed after two days. While one request of a blob is ready, anybody who may read the file may read it.
+
+**Costs.** The report is an *estimate*, never an invoice:
+
+- *Usage* is a daily snapshot (one per tenant per day, taken by the processor, `POST /admin/costs/snapshot` forces one) of logical bytes per scope (tenant, unit, collection), tier and provider; every version counts, the recycle bin is included. Kept `Storage:Costs:KeepDays` (800).
+- *Prices* are the tenant's editable table (`GET/PUT /admin/prices`, `DELETE /admin/prices/{provider}/{tier}`): per GB (2^30 bytes) and month, and for Deep restores per GB by speed and per 1000 requests. **Until a row is entered the module uses placeholders** (round numbers in USD, in the order of magnitude of public price lists, not quotes and not current); every report and price table built on them says so (`pricesArePlaceholders`, `notice`). Enter your contract's figures.
+- *The monthly report* (`GET /admin/costs?month=yyyy-MM&by=tenant|unit|collection`; `storage.lifecycle` or `storage.admin`): for each day of the month the latest snapshot on or before it stands for it, so GB-month = sum of the days' GB / days in the month (a file kept half the month costs half). Days before the first snapshot or after today are not counted (`daysCovered`). Restores cost their size in GB at the speed's price plus a request, counted in the month the provider accepted them. Reads, egress, fees and taxes are not measured. Provider/tier pairs with no price are counted as zero and named (`unpriced`).
+
+| Setting | Meaning |
+| --- | --- |
+| `Storage:Restore:DefaultDays`, `:MaxDays` | Days a restored copy stays (7; at most 30) |
+| `Storage:Restore:DefaultSpeed`, `:AllowExpedited` | Bulk / Standard / Expedited (Standard; Expedited off) |
+| `Storage:Restore:PollInterval`, `:Batch` | How often the provider is asked about a restore (10 minutes); requests per round (20) |
+| `Storage:Costs:Snapshots`, `:KeepDays` | Daily usage snapshots (on); days kept (800) |
+
+Pages (Files module): *Storage costs* (`files/storage-costs`) and *Restore requests* (`files/storage-restores`); the Explorer's "Previous versions" dialog shows a Deep version's restore state and a "Request restore" button.
+
+**What is tested, and what is not.** Unit tests cover the cost maths, the provider tier rules, the restore request rules, the restore runner and the Deep-tier move rules. The integration tests run on MinIO (Docker): MinIO has no GLACIER class and no restore API, so the archive behaviour is **simulated** there: a "glacier" connection that is MinIO underneath, wrapped to report the class `GLACIER`, refuse reads until a restore has run through a test clock, and answer `GetRestore` like S3 does. The real bytes, mover, database and runner are exercised; S3's own `RestoreObject` and a real ILM transition are not (they need a real AWS account or a MinIO remote tier).
+
 ### Download links behind a gateway
 
 On the local disk the module signs its own download links. Those handed out in JSON (`GET /items/{id}/link`, a share

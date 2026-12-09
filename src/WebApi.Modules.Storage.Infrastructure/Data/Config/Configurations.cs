@@ -1,4 +1,6 @@
 using soft.square.net.WebApi.Modules.Storage.Core.ConnectionAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.CostAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.RestoreAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.HoldAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ImportAggregate;
@@ -126,6 +128,7 @@ public sealed class BlobConfiguration : IEntityTypeConfiguration<Blob>
         blob.Property(b => b.Thumbnail).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength).HasDefaultValue(ThumbnailState.None);
         blob.Property(b => b.Threat).HasMaxLength(Blob.ThreatLength);
         blob.Property(b => b.Tier).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength).HasDefaultValue(StorageTier.Hot);
+        blob.Property(b => b.RestoreRequired).HasDefaultValue(false);
         blob.Property(b => b.TargetTier).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
         blob.Property(b => b.Moves).IsConcurrencyToken();
         blob.Property(b => b.Sha256).HasMaxLength(Blob.Sha256Length);
@@ -261,6 +264,9 @@ public sealed class PlacementSettingConfiguration : IEntityTypeConfiguration<Pla
         placement.Property(p => p.ArchiveConnection).HasMaxLength(PlacementSetting.ConnectionLength);
         placement.Property(p => p.ArchiveBucket).HasMaxLength(PlacementSetting.BucketLength);
         placement.Property(p => p.ArchivePrefix).HasMaxLength(PlacementSetting.PrefixLength);
+        placement.Property(p => p.DeepConnection).HasMaxLength(PlacementSetting.ConnectionLength);
+        placement.Property(p => p.DeepBucket).HasMaxLength(PlacementSetting.BucketLength);
+        placement.Property(p => p.DeepPrefix).HasMaxLength(PlacementSetting.PrefixLength);
         placement.Property(p => p.UpdatedBy).HasMaxLength(PlacementSetting.UserIdLength);
         placement.Ignore(p => p.IsEmpty);
         placement.Ignore(p => p.HasTiers);
@@ -366,6 +372,9 @@ public sealed class FolderPlacementConfiguration : IEntityTypeConfiguration<Fold
         placement.Property(p => p.ArchiveConnection).HasMaxLength(FolderPlacement.ConnectionLength);
         placement.Property(p => p.ArchiveBucket).HasMaxLength(FolderPlacement.BucketLength);
         placement.Property(p => p.ArchivePrefix).HasMaxLength(FolderPlacement.PrefixLength);
+        placement.Property(p => p.DeepConnection).HasMaxLength(FolderPlacement.ConnectionLength);
+        placement.Property(p => p.DeepBucket).HasMaxLength(FolderPlacement.BucketLength);
+        placement.Property(p => p.DeepPrefix).HasMaxLength(FolderPlacement.PrefixLength);
         placement.Property(p => p.UpdatedBy).HasMaxLength(FolderPlacement.UserIdLength);
         placement.Property(p => p.Version).IsConcurrencyToken();
         placement.HasIndex(p => new { p.TenantId, p.FolderId }).IsUnique();
@@ -393,5 +402,59 @@ public sealed class ImportJobConfiguration : IEntityTypeConfiguration<ImportJob>
         // One import per ticket, ever: the second one fails at the database even if two requests raced past the check.
         job.HasIndex(j => new { j.TenantId, j.TicketId }).IsUnique();
         job.HasIndex(j => new { j.TenantId, j.Status });
+    }
+}
+
+public sealed class RestoreRequestConfiguration : IEntityTypeConfiguration<RestoreRequest>
+{
+    public void Configure(EntityTypeBuilder<RestoreRequest> request)
+    {
+        request.ToTable("restore_requests");
+        request.Property(r => r.Id).ValueGeneratedNever();
+        request.Property(r => r.BlobKey).HasMaxLength(FileVersion.BlobKeyLength);
+        request.Property(r => r.Speed).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        request.Property(r => r.Status).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        request.Property(r => r.Provider).HasMaxLength(RestoreRequest.ProviderLength);
+        request.Property(r => r.RequestedBy).HasMaxLength(Item.UserIdLength);
+        request.Property(r => r.Reason).HasMaxLength(RestoreRequest.ReasonLength);
+        request.Property(r => r.Detail).HasMaxLength(RestoreRequest.DetailLength);
+        request.HasIndex(r => new { r.TenantId, r.Status });
+        request.HasIndex(r => r.BlobKey);
+        request.HasIndex(r => r.ItemId);
+    }
+}
+
+public sealed class PriceEntryConfiguration : IEntityTypeConfiguration<PriceEntry>
+{
+    public void Configure(EntityTypeBuilder<PriceEntry> price)
+    {
+        price.ToTable("price_entries");
+        price.Property(p => p.Id).ValueGeneratedNever();
+        price.Property(p => p.Provider).HasMaxLength(PriceEntry.ProviderLength);
+        price.Property(p => p.Tier).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        price.Property(p => p.Currency).HasMaxLength(PriceEntry.CurrencyLength);
+        price.Property(p => p.Note).HasMaxLength(PriceEntry.NoteLength);
+        price.Property(p => p.UpdatedBy).HasMaxLength(Item.UserIdLength);
+        price.Property(p => p.StoragePerGbMonth).HasPrecision(18, 6);
+        price.Property(p => p.RestoreBulkPerGb).HasPrecision(18, 6);
+        price.Property(p => p.RestoreStandardPerGb).HasPrecision(18, 6);
+        price.Property(p => p.RestoreExpeditedPerGb).HasPrecision(18, 6);
+        price.Property(p => p.RestoreRequestsPer1000).HasPrecision(18, 6);
+        price.HasIndex(p => new { p.TenantId, p.Provider, p.Tier }).IsUnique();
+    }
+}
+
+public sealed class UsageSnapshotConfiguration : IEntityTypeConfiguration<UsageSnapshot>
+{
+    public void Configure(EntityTypeBuilder<UsageSnapshot> snapshot)
+    {
+        snapshot.ToTable("usage_snapshots");
+        snapshot.Property(s => s.Id).ValueGeneratedNever();
+        snapshot.Property(s => s.ScopeKind).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        snapshot.Property(s => s.ScopeId).HasMaxLength(UsageSnapshot.ScopeIdLength);
+        snapshot.Property(s => s.Tier).HasConversion<string>().HasMaxLength(DataSchemaConstants.EnumLength);
+        snapshot.Property(s => s.Provider).HasMaxLength(PriceEntry.ProviderLength);
+        snapshot.HasIndex(s => new { s.TenantId, s.Day, s.ScopeKind, s.ScopeId, s.Tier, s.Provider }).IsUnique();
+        snapshot.HasIndex(s => new { s.TenantId, s.Day });
     }
 }

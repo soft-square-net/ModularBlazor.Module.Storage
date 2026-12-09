@@ -1,0 +1,129 @@
+@page "/files/storage-costs"
+
+@*
+  The monthly storage cost report (storage.lifecycle or a Storage admin), by tenant, unit or collection, from the daily usage
+  snapshots and the tenant's price table; and that table, which a Storage admin edits. The shipped prices are PLACEHOLDERS:
+  the page says so wherever they are used, and nothing here is a quote.
+*@
+
+<PageHeader Title="@L["Storage costs"]" />
+
+<div class="mud-container mud-container--maxwidth-false st-page st-admin">
+  @if (_error is not null) { <p class="st-error" role="alert">@_error</p> }
+  @if (_status is not null) { <p class="st-muted" role="status">@_status</p> }
+
+  <h2 class="mud-typography mud-typography-h6">@L["Monthly report"]</h2>
+  <p class="st-controls">
+    <label>@L["Month"] <input type="month" @bind="_monthDate" @bind:format="yyyy-MM" @bind:after="LoadReportAsync" /></label>
+    <label>
+      @L["Group by"]
+      <select @bind="_by" @bind:after="LoadReportAsync">
+        <option value="tenant">@L["Tenant"]</option>
+        <option value="unit">@L["Unit"]</option>
+        <option value="collection">@L["Collection"]</option>
+      </select>
+    </label>
+    <button type="button" class="st-btn" disabled="@_busy" @onclick="SnapshotAsync">@L["Take today's snapshot"]</button>
+  </p>
+
+  @if (_report is not null)
+  {
+    @if (_report.PricesArePlaceholders)
+    {
+      <p class="st-banner st-banner--warn" role="note">@_report.Notice</p>
+    }
+    <p class="st-muted">
+      @L["Based on {0} of {1} days of the month.", _report.DaysCovered, _report.DaysInMonth]
+      @foreach (var note in _report.Notes) { <text> @note</text> }
+    </p>
+    @if (_report.Unpriced.Count > 0)
+    {
+      <p class="st-error" role="alert">@L["No price for: {0} (counted as zero)", string.Join(", ", _report.Unpriced)]</p>
+    }
+    @if (_report.Lines.Count == 0)
+    {
+      <p class="st-muted">@L["There is no usage recorded for this month yet."]</p>
+    }
+    else
+    {
+      <div class="st-scroll">
+        <table class="st-versions st-admin__table">
+          <thead><tr><th>@L["Name"]</th><th>@L["Storage by tier (average GB · cost)"]</th><th>@L["Storage"]</th><th>@L["Restores"]</th><th>@L["Restore cost"]</th><th>@L["Total"]</th></tr></thead>
+          <tbody>
+            @foreach (var line in _report.Lines)
+            {
+              <tr>
+                <td>@line.Label</td>
+                <td>
+                  @foreach (var t in line.Tiers)
+                  {
+                    <div>@L[t.Tier.ToString()] @t.Provider · @t.AverageGb.ToString("0.###") GB · @(t.Priced ? t.Cost.ToString("0.00####") : "—")</div>
+                  }
+                </td>
+                <td>@line.Storage.ToString("0.00####")</td>
+                <td>@line.Restores (@line.RestoredGb.ToString("0.###") GB)</td>
+                <td>@line.Restore.ToString("0.00####")</td>
+                <td><strong>@line.Total.ToString("0.00####")</strong></td>
+              </tr>
+            }
+          </tbody>
+          <tfoot><tr><td colspan="5">@L["Total"] (@_report.Currency)</td><td><strong>@_report.Total.ToString("0.00####")</strong></td></tr></tfoot>
+        </table>
+      </div>
+    }
+  }
+
+  <h2 class="mud-typography mud-typography-h6">@L["Prices"]</h2>
+  @if (_prices is not null)
+  {
+    <p class="st-banner @(_prices.AnyPlaceholder ? "st-banner--warn" : null)" role="note">@_prices.Notice</p>
+    <p class="st-muted">@L["Prices are per GB (2^30 bytes) and month; restores per GB restored, by speed, and per 1000 requests. Enter the figures of your own contract."]</p>
+    @if (_canEdit)
+    {
+      <p class="st-controls"><label>@L["Currency"] <input type="text" maxlength="3" size="4" @bind="_currency" /></label></p>
+    }
+    <div class="st-scroll">
+      <table class="st-versions st-admin__table">
+        <thead>
+          <tr><th>@L["Provider"]</th><th>@L["Tier"]</th><th>@L["Storage"]</th><th>@L["Restore (bulk)"]</th><th>@L["Restore (standard)"]</th><th>@L["Restore (expedited)"]</th><th>@L["Per 1000 requests"]</th><th>@L["Source"]</th><th></th></tr>
+        </thead>
+        <tbody>
+          @foreach (var p in _rows)
+          {
+            var restores = RestoreOf(p.Provider, p.Tier);
+            <tr>
+              <td>@p.Provider</td>
+              <td>@L[p.Tier.ToString()]</td>
+              <td><input type="number" step="any" min="0" disabled="@(!_canEdit)" @bind="p.StoragePerGbMonth" /></td>
+              <td>@if (restores) { <input type="number" step="any" min="0" disabled="@(!_canEdit)" @bind="p.RestoreBulkPerGb" /> } else { <span>—</span> }</td>
+              <td>@if (restores) { <input type="number" step="any" min="0" disabled="@(!_canEdit)" @bind="p.RestoreStandardPerGb" /> } else { <span>—</span> }</td>
+              <td>@if (restores) { <input type="number" step="any" min="0" disabled="@(!_canEdit)" @bind="p.RestoreExpeditedPerGb" /> } else { <span>—</span> }</td>
+              <td>@if (restores) { <input type="number" step="any" min="0" disabled="@(!_canEdit)" @bind="p.RestoreRequestsPer1000" /> } else { <span>—</span> }</td>
+              <td>@if (Source(p.Provider, p.Tier) is { IsPlaceholder: true }) { <span class="st-chip st-chip--warn">@L["placeholder"]</span> } else { <span class="st-chip">@L["yours"]</span> }</td>
+              <td>
+                @if (_canEdit && Source(p.Provider, p.Tier) is { IsPlaceholder: false })
+                {
+                  <button type="button" class="st-btn" disabled="@_busy" @onclick="() => ResetAsync(p)">@L["Use placeholder"]</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (_canEdit)
+    {
+      <p><button type="button" class="st-btn" disabled="@_busy" @onclick="SavePricesAsync">@L["Save prices"]</button></p>
+    }
+
+    <h3 class="mud-typography mud-typography-subtitle1">@L["Tiers by provider"]</h3>
+    <ul class="st-muted">
+      @foreach (var provider in _prices.Providers)
+      {
+        <li><strong>@provider.Provider</strong>:
+          @string.Join("; ", provider.Tiers.Select(t => L[t.Tier.ToString()].Value + (t.Classes.Count > 0 ? " (" + string.Join(", ", t.Classes) + ")" : "") + (t.NeedsRestore ? " — " + L["needs a restore"].Value : "")))
+        </li>
+      }
+    </ul>
+  }
+</div>

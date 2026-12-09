@@ -3,6 +3,8 @@ using System.Net;
 using System.Text;
 using Amazon.S3;
 using Amazon.S3.Model;
+using soft.square.net.WebApi.Modules.Storage.Core.CostAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.RestoreAggregate;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
 
 namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Blobs;
@@ -32,7 +34,7 @@ internal sealed class S3BlobStore(IAmazonS3 client, IAmazonS3 presigner, Protoco
         var started = await client.InitiateMultipartUploadAsync(new InitiateMultipartUploadRequest
         {
             BucketName = bucket, Key = ObjectKey(key), ContentType = contentType,
-            StorageClass = storageClass is null ? null : S3StorageClass.FindValue(storageClass)
+            StorageClass = ClassFor(key)
         }, ct);
         return started.UploadId;
     }
@@ -65,7 +67,7 @@ internal sealed class S3BlobStore(IAmazonS3 client, IAmazonS3 presigner, Protoco
             await client.PutObjectAsync(new PutObjectRequest
             {
                 BucketName = bucket, Key = ObjectKey(key), InputStream = new MemoryStream([]),
-                StorageClass = storageClass is null ? null : S3StorageClass.FindValue(storageClass)
+                StorageClass = ClassFor(key)
             }, ct);
             await AbortUploadAsync(key, uploadId, ct);
             return;
@@ -128,7 +130,7 @@ internal sealed class S3BlobStore(IAmazonS3 client, IAmazonS3 presigner, Protoco
         await EnsureBucketAsync(ct);
         var sourceObject = other.ObjectKey(sourceKey);
         var target = ObjectKey(key);
-        var storage = storageClass is null ? null : S3StorageClass.FindValue(storageClass);
+        var storage = ClassFor(key);
         if (size <= MaxSingleCopy)
         {
             await client.CopyObjectAsync(new CopyObjectRequest
@@ -162,6 +164,45 @@ internal sealed class S3BlobStore(IAmazonS3 client, IAmazonS3 presigner, Protoco
             catch { /* the provider's own leftovers sweep */ }
             throw;
         }
+    }
+
+    /// <summary>
+    /// The storage class of a new object. Thumbnails stay in the bucket's default class when the connection's class is an archive
+    /// one (GLACIER, DEEP_ARCHIVE): they are small, shown all the time, and cannot be restored for every list view.
+    /// </summary>
+    private S3StorageClass? ClassFor(string key)
+    {
+        if (storageClass is null) return null;
+        if (ProviderTiers.ClassNeedsRestore(storageClass) && key.EndsWith(".thumb.webp", StringComparison.Ordinal)) return null;
+        return S3StorageClass.FindValue(storageClass);
+    }
+
+    public async Task RequestRestoreAsync(string key, int days, RestoreSpeed speed, CancellationToken ct)
+    {
+        try
+        {
+            await client.RestoreObjectAsync(new RestoreObjectRequest
+            {
+                BucketName = bucket, Key = ObjectKey(key), Days = days,
+                Tier = speed switch { RestoreSpeed.Bulk => GlacierJobTier.Bulk, RestoreSpeed.Expedited => GlacierJobTier.Expedited, _ => GlacierJobTier.Standard }
+            }, ct);
+        }
+        // Already restoring or restored, or not in an archive class at all (MinIO, a plain bucket): nothing to ask for.
+        catch (AmazonS3Exception e) when (e.ErrorCode is "RestoreAlreadyInProgress" or "InvalidObjectState" or "NotImplemented" or "MethodNotAllowed" || e.StatusCode == HttpStatusCode.NotImplemented) { }
+    }
+
+    public async Task<ObjectRestore> GetRestoreAsync(string key, CancellationToken ct)
+    {
+        try
+        {
+            var head = await client.GetObjectMetadataAsync(new GetObjectMetadataRequest { BucketName = bucket, Key = ObjectKey(key) }, ct);
+            var archived = head.StorageClass is { } c && (c == S3StorageClass.Glacier || c == S3StorageClass.DeepArchive);
+            if (!archived) return new ObjectRestore(ObjectRestoreState.NotArchived, null);
+            if (head.RestoreInProgress == true) return new ObjectRestore(ObjectRestoreState.InProgress, null);
+            if (head.RestoreExpiration is { } until) return new ObjectRestore(ObjectRestoreState.Restored, new DateTimeOffset(DateTime.SpecifyKind(until, DateTimeKind.Utc)));
+            return new ObjectRestore(ObjectRestoreState.Archived, null);
+        }
+        catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound) { return new ObjectRestore(ObjectRestoreState.Missing, null); }
     }
 
     public async Task DeleteAsync(string key, CancellationToken ct) =>

@@ -15,6 +15,15 @@ public interface IBlobStores
     /// (only it can read the bytes), or none. The empty name and "local" are the module's disk, the host's.
     /// </summary>
     ConnectionOrigin OriginOf(string connection) => ConnectionOrigin.Host;
+
+    /// <summary>
+    /// The kind of provider a connection talks to (<c>PriceProviders</c>: AwsS3, MinIO, S3Compatible or Local), for the tier lists and
+    /// the price table. The empty name and "local" are the module's disk.
+    /// </summary>
+    string ProviderOf(string connection) => Core.CostAggregate.PriceProviders.S3Compatible;
+
+    /// <summary>The storage class a connection writes new objects with (null: the bucket's default, or a connection without classes).</summary>
+    string? StorageClassOf(string connection) => null;
 }
 
 /// <summary>Whose a connection is (see <see cref="IBlobStores.OriginOf"/>).</summary>

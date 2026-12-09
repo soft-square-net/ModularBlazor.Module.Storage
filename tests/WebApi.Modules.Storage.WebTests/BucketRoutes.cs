@@ -50,7 +50,7 @@ public sealed class BucketRoutes : IAsyncDisposable
         new StorageRoutes().AddRoutes(app);
         var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().ToList();
 
-        var admin = endpoints.Where(e => e.RoutePattern.RawText!.StartsWith("/admin/") && !e.RoutePattern.RawText.StartsWith("/admin/quotas")).ToList();
+        var admin = endpoints.Where(e => e.RoutePattern.RawText!.StartsWith("/admin/") && !e.RoutePattern.RawText.StartsWith("/admin/quotas") && !e.RoutePattern.RawText.StartsWith("/admin/costs") && !e.RoutePattern.RawText.StartsWith("/admin/prices")).ToList();
         admin.Count.ShouldBe(25); // 16 bucket routes + 9 per-tenant connection routes
         foreach (var endpoint in admin)
         {

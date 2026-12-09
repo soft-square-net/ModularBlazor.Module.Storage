@@ -21,7 +21,8 @@ public static class ResultExtensions
         result.IsSuccess ? TypedResults.NoContent() : result.ToProblem();
 
     public static ProblemHttpResult ToProblem(this Ardalis.Result.IResult result) =>
-        TypedResults.Problem(detail: Detail(result), statusCode: Gone.Is(result) ? StatusCodes.Status410Gone : result.Status switch
+        TypedResults.Problem(detail: Detail(result), extensions: RestoreRequired.Is(result) ? new Dictionary<string, object?> { ["code"] = RestoreRequired.Code } : null,
+            statusCode: Gone.Is(result) ? StatusCodes.Status410Gone : result.Status switch
         {
             ResultStatus.NotFound => StatusCodes.Status404NotFound,
             ResultStatus.Forbidden => StatusCodes.Status403Forbidden,
@@ -34,7 +35,7 @@ public static class ResultExtensions
 
     private static string? Detail(Ardalis.Result.IResult result)
     {
-        var messages = result.Errors.Where(e => e != Gone.Marker).Concat(result.ValidationErrors.Select(e => e.ErrorMessage)).ToArray();
+        var messages = result.Errors.Where(e => e != Gone.Marker && e != RestoreRequired.Marker).Concat(result.ValidationErrors.Select(e => e.ErrorMessage)).ToArray();
         return messages.Length == 0 ? null : string.Join("; ", messages);
     }
 }

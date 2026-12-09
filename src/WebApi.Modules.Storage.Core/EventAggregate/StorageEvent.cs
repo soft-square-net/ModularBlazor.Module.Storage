@@ -65,6 +65,10 @@ public static class StorageEventTypes
     public const string FixityFailed = "storage.fixity-failed";
     /// <summary>An export ticket was issued for a file version; <see cref="StorageEvent.Detail"/> is "v{n} for {tenant}" and its expiry.</summary>
     public const string ExportTicketIssued = "storage.export-ticket-issued";
+    /// <summary>A restore of a Deep-tier version was asked for; <see cref="StorageEvent.Detail"/> is "{requestId}|{requester}|v{n} {speed} {days}d".</summary>
+    public const string RestoreRequested = "file.restore-requested";
+    /// <summary>A restore is ready (the provider made the temporary copy); <see cref="StorageEvent.Detail"/> is "{requestId}|{requester}|{availableUntil:o}".</summary>
+    public const string RestoreReady = "file.restore-ready";
     /// <summary>An import by ticket ended; <see cref="StorageEvent.Detail"/> is "completed" or "failed: {reason}" and the source.</summary>
     public const string ImportFinished = "storage.import-finished";
 }

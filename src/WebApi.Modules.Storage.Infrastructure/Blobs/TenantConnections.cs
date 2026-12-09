@@ -139,6 +139,7 @@ internal sealed class TenantConnectionReader(IStorageStore store, ITenantContext
         ForcePathStyle = c.ForcePathStyle,
         PublicUrl = c.PublicUrl,
         StorageClass = c.StorageClass,
+        Provider = c.Provider.ToString(),
         CredentialMode = c.Mode,
         AccessKey = c.Mode == CredentialMode.Keys ? c.AccessKey : null,
         SecretKey = secret,

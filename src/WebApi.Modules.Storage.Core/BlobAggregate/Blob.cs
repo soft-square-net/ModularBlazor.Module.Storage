@@ -17,7 +17,8 @@ public enum ThumbnailState
 
 /// <summary>
 /// How fast and how dear a blob's bytes are: each tier is a placement of its own (a connection, a bucket, a prefix), so
-/// a tenant can keep old files in a cheaper bucket or storage class. Every tier is read at once (no restore to wait for).
+/// a tenant can keep old files in a cheaper bucket or storage class. Hot, Cool and Archive are read at once; <see cref="Deep"/> may
+/// have to be restored first (S3 GLACIER / DEEP_ARCHIVE): see <c>RestoreRequest</c>.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<StorageTier>))]
 public enum StorageTier
@@ -27,7 +28,13 @@ public enum StorageTier
     /// <summary>Kept, read now and then (S3 STANDARD_IA, a MinIO tier).</summary>
     Cool,
     /// <summary>Kept for the record, rarely read (S3 GLACIER_IR); still read at once.</summary>
-    Archive
+    Archive,
+    /// <summary>
+    /// Kept for the record, almost never read (S3 GLACIER or DEEP_ARCHIVE). On a provider whose deep class needs a restore, the bytes
+    /// are not readable until a restore request has made a temporary copy available for a few days; on one without such a class
+    /// (a MinIO tier, a plain cheap bucket) they are read at once and a restore request is ready as soon as it is looked at.
+    /// </summary>
+    Deep
 }
 
 /// <summary>
@@ -81,6 +88,12 @@ public sealed class Blob : AggregateRoot<string>, ITenantOwned
 
     /// <summary>The tier the bytes are in (where <see cref="Location"/> points).</summary>
     public StorageTier Tier { get; private set; }
+    /// <summary>
+    /// The bytes are in an archive storage class (S3 GLACIER / DEEP_ARCHIVE) and cannot be read until a restore request has made a
+    /// temporary copy (<c>RestoreRequest</c>). Set when the mover puts them in such a place, cleared when they leave it. The thumbnail
+    /// stays readable (see S3BlobStore).
+    /// </summary>
+    public bool RestoreRequired { get; private set; }
     /// <summary>A move asked for and not done yet: the mover copies the bytes there, then forgets the old copy.</summary>
     public StorageTier? TargetTier { get; private set; }
     public DateTimeOffset? TierChangedAt { get; private set; }
@@ -97,12 +110,13 @@ public sealed class Blob : AggregateRoot<string>, ITenantOwned
 
     /// <summary>The mover copied the bytes (and the thumbnail) to <paramref name="location"/>; the old copy can go.</summary>
     /// <returns>Where the bytes were before.</returns>
-    public string MovedTo(string location, StorageTier tier, DateTimeOffset now)
+    public string MovedTo(string location, StorageTier tier, DateTimeOffset now, bool restoreRequired = false)
     {
         if (location.Length > LocationLength) throw new DomainException("The storage location is too long.");
         var old = Location ?? "";
         Location = location.Length == 0 ? null : location;
         Tier = tier;
+        RestoreRequired = restoreRequired;
         TargetTier = TargetTier == tier ? null : TargetTier;
         TierChangedAt = now;
         Moves++;

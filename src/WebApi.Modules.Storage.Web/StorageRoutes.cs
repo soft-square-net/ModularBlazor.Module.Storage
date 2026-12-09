@@ -9,7 +9,9 @@ using soft.square.net.WebApi.Modules.Storage.Web.Images;
 using soft.square.net.WebApi.Modules.Storage.Web.Items;
 using soft.square.net.WebApi.Modules.Storage.Web.Office;
 using soft.square.net.WebApi.Modules.Storage.Web.Placement;
+using soft.square.net.WebApi.Modules.Storage.Web.Costs;
 using soft.square.net.WebApi.Modules.Storage.Web.Quotas;
+using soft.square.net.WebApi.Modules.Storage.Web.Restores;
 using soft.square.net.WebApi.Modules.Storage.Web.Sharing;
 using soft.square.net.WebApi.Modules.Storage.Web.Uploads;
 using soft.square.net.WebApi.Modules.Storage.Web.Withdrawals;
@@ -53,6 +55,9 @@ public sealed class StorageRoutes : ICarterModule
         QuotaEndpoints.MapManage(storage.MapGroup("").RequirePermission(StoragePermissions.Admin, StoragePermissions.QuotaManage));
 
         HoldEndpoints.Map(storage.MapGroup("").RequirePermission(StoragePermissions.Access, StoragePermissions.Admin, StoragePermissions.Lifecycle));
+        RestoreEndpoints.Map(storage.MapGroup("").RequirePermission(StoragePermissions.Access, StoragePermissions.Admin, StoragePermissions.Lifecycle));
+        // Costs: the use cases tell the report (admin or lifecycle) from the price table's writes (admin).
+        CostEndpoints.Map(storage.MapGroup("").RequirePermission(StoragePermissions.Admin, StoragePermissions.Lifecycle));
 
         WithdrawalEndpoints.Map(storage.MapGroup("").RequirePermission(StoragePermissions.Access, StoragePermissions.Admin,
             StoragePermissions.Withdraw, StoragePermissions.LegalHolds, StoragePermissions.Lifecycle));

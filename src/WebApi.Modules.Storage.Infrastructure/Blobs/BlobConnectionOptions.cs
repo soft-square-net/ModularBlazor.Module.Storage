@@ -54,8 +54,15 @@ public sealed class BlobConnectionOptions
     public bool CreateBucket { get; set; }
 
     /// <summary>
-    /// S3: the storage class new objects get (STANDARD_IA, GLACIER_IR, ...; empty: the bucket's default). Use a class that
-    /// is read at once: the module never asks for an object to be restored first, so GLACIER and DEEP_ARCHIVE are refused.
+    /// S3: the kind of server (AwsS3, MinIO or S3Compatible), for the tier list and the price table; empty: AwsS3 when there is no
+    /// <see cref="ServiceUrl"/>, else S3Compatible. Not used to talk to the server.
+    /// </summary>
+    public string? Provider { get; set; }
+
+    /// <summary>
+    /// S3: the storage class new objects get (STANDARD_IA, GLACIER_IR, ...; empty: the bucket's default). GLACIER and DEEP_ARCHIVE
+    /// objects must be restored before they are read: such a connection serves the Deep tier only (the placement checks refuse it
+    /// for the others), and files in it are read through a restore request.
     /// </summary>
     public string? StorageClass { get; set; }
 

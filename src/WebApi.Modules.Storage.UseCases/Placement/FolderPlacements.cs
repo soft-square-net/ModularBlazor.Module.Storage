@@ -13,14 +13,22 @@ public sealed record FolderPlacementDto(Guid Id, Guid FolderId, string Connectio
     string? CoolConnection, string? CoolBucket, string? CoolPrefix, string? ArchiveConnection, string? ArchiveBucket, string? ArchivePrefix,
     DateTimeOffset UpdatedAt, string UpdatedBy)
 {
+    public string? DeepConnection { get; init; }
+    public string? DeepBucket { get; init; }
+    public string? DeepPrefix { get; init; }
+
     public static FolderPlacementDto From(FolderPlacement p) => new(p.Id, p.FolderId, p.Connection, p.Bucket, p.Prefix,
-        p.CoolConnection, p.CoolBucket, p.CoolPrefix, p.ArchiveConnection, p.ArchiveBucket, p.ArchivePrefix, p.UpdatedAt, p.UpdatedBy);
+        p.CoolConnection, p.CoolBucket, p.CoolPrefix, p.ArchiveConnection, p.ArchiveBucket, p.ArchivePrefix, p.UpdatedAt, p.UpdatedBy)
+    {
+        DeepConnection = p.DeepConnection, DeepBucket = p.DeepBucket, DeepPrefix = p.DeepPrefix
+    };
 }
 
 /// <summary>What a folder asks for: where its blobs go, and optionally its Cool and Archive tiers.</summary>
 public sealed record FolderPlacementSpec(string Connection, string? Bucket, string? Prefix,
     string? CoolConnection = null, string? CoolBucket = null, string? CoolPrefix = null,
-    string? ArchiveConnection = null, string? ArchiveBucket = null, string? ArchivePrefix = null);
+    string? ArchiveConnection = null, string? ArchiveBucket = null, string? ArchivePrefix = null,
+    string? DeepConnection = null, string? DeepBucket = null, string? DeepPrefix = null);
 
 public static class FolderPlacements
 {
@@ -29,7 +37,8 @@ public static class FolderPlacements
     {
         Connection = p.Connection, Bucket = p.Bucket, Prefix = p.Prefix,
         Cool = p.CoolConnection is null && p.CoolBucket is null ? null : new TierPlacement { Connection = p.CoolConnection ?? p.Connection, Bucket = p.CoolBucket, Prefix = p.CoolPrefix },
-        Archive = p.ArchiveConnection is null && p.ArchiveBucket is null ? null : new TierPlacement { Connection = p.ArchiveConnection ?? p.Connection, Bucket = p.ArchiveBucket, Prefix = p.ArchivePrefix }
+        Archive = p.ArchiveConnection is null && p.ArchiveBucket is null ? null : new TierPlacement { Connection = p.ArchiveConnection ?? p.Connection, Bucket = p.ArchiveBucket, Prefix = p.ArchivePrefix },
+        Deep = p.DeepConnection is null && p.DeepBucket is null ? null : new TierPlacement { Connection = p.DeepConnection ?? p.Connection, Bucket = p.DeepBucket, Prefix = p.DeepPrefix }
     };
 
     /// <summary>The tenant's placement with the folder placement's where blobs go, tiers included; the quota and the version retention stay the tenant's.</summary>
@@ -120,6 +129,7 @@ public sealed class SetFolderPlacementHandler(IStorageStore store, IBlobStores s
             else old.Set(spec.Connection, spec.Bucket, spec.Prefix, by, now);
             old.SetTier(StorageTier.Cool, spec.CoolConnection, spec.CoolBucket, spec.CoolPrefix, by, now);
             old.SetTier(StorageTier.Archive, spec.ArchiveConnection, spec.ArchiveBucket, spec.ArchivePrefix, by, now);
+            old.SetTier(StorageTier.Deep, spec.DeepConnection, spec.DeepBucket, spec.DeepPrefix, by, now);
         }
         catch (DomainException e)
         {
@@ -168,11 +178,16 @@ internal static class FolderPlacementRights
     /// <summary>Why the spec cannot be used (a connection that does not exist, a tier that is the same place as Hot), or null.</summary>
     public static string? Problem(IBlobStores stores, FolderPlacementSpec spec)
     {
-        foreach (var name in new[] { spec.Connection, spec.CoolConnection, spec.ArchiveConnection })
+        var tiers = new (StorageTier Tier, string? Connection)[]
+        {
+            (StorageTier.Hot, spec.Connection), (StorageTier.Cool, spec.CoolConnection), (StorageTier.Archive, spec.ArchiveConnection), (StorageTier.Deep, spec.DeepConnection)
+        };
+        foreach (var (tier, name) in tiers)
         {
             if (string.IsNullOrWhiteSpace(name)) continue;
             if (name.Trim().Equals(BlobLocations.LocalDisk, StringComparison.OrdinalIgnoreCase)) continue;
             if (stores.OriginOf(name.Trim()) == ConnectionOrigin.None) return $"There is no storage connection named '{name.Trim()}'.";
+            if (Core.CostAggregate.ProviderTiers.Problem(stores.ProviderOf(name.Trim()), tier, stores.StorageClassOf(name.Trim())) is { } problem) return problem;
         }
         return null;
     }

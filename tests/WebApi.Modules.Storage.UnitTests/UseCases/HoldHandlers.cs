@@ -201,12 +201,12 @@ public class HoldHandlers
         var work = Substitute.For<IStorageWork>();
         var options = new StorageOptions();
 
-        var refused = await new SetTierHandler(_f.Store, _f.Caller, _f.Tenant, Options.Create(options), work)
+        var refused = await new SetTierHandler(_f.Store, _f.Caller, _f.Tenant, Options.Create(options), work, _f.Stores)
             .Handle(new SetTierCommand([file.Id], StorageTier.Archive), Ct);
         refused.Status.ShouldBe(ResultStatus.Invalid);
 
         options.Default.Archive = new TierPlacement { Connection = "archive", Bucket = "cold" };
-        var asked = await new SetTierHandler(_f.Store, _f.Caller, _f.Tenant, Options.Create(options), work)
+        var asked = await new SetTierHandler(_f.Store, _f.Caller, _f.Tenant, Options.Create(options), work, _f.Stores)
             .Handle(new SetTierCommand([file.Id], StorageTier.Archive), Ct);
 
         asked.Value.Done.Count.ShouldBe(1);

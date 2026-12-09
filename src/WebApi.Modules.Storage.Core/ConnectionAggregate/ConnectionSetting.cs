@@ -119,8 +119,10 @@ public sealed partial class ConnectionSetting : AggregateRoot<Guid>, ITenantOwne
             throw new DomainException("The public address is an http:// or https:// address without a user name or password.");
         if (provider != ConnectionProvider.AwsS3 && url is null) throw new DomainException("This kind of server needs its endpoint address.");
         var cls = Text(storageClass, StorageClassLength, "storage class")?.ToUpperInvariant();
-        if (cls is "GLACIER" or "DEEP_ARCHIVE")
-            throw new DomainException($"{cls} objects must be restored before they are read; use GLACIER_IR or STANDARD_IA.");
+        // GLACIER and DEEP_ARCHIVE objects must be restored before they are read: such a connection serves the Deep tier only (the
+        // placement checks say so). Amazon S3 and MinIO refuse a class they do not have.
+        if (cls is not null && Core.CostAggregate.ProviderTiers.Problem(provider.ToString(), Core.BlobAggregate.StorageTier.Deep, cls) is { } classProblem)
+            throw new DomainException(classProblem);
         if (mode == CredentialMode.AssumeRole && provider != ConnectionProvider.AwsS3) throw new DomainException("Assuming a role is for Amazon S3.");
         if (mode == CredentialMode.HostIdentity && provider != ConnectionProvider.AwsS3) throw new DomainException("The server's own identity is for Amazon S3.");
 

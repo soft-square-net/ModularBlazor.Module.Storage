@@ -43,6 +43,10 @@ public static class ServiceConfigs
         services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Holds.TierMover>();
         services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Placement.RelocationMover>();
         services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Placement.FixityJob>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Restores.RestoreRunner>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Costs.UsageSnapshotJob>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Costs.FolderScopes>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Costs.PriceBook>();
         services.AddScoped<soft.square.net.WebApi.Modules.Storage.UseCases.Exchange.ImportRunner>();
         services.AddSingleton<soft.square.net.WebApi.Modules.Storage.UseCases.Exchange.IExportTickets, ExportTickets>();
         services.AddScoped<VersionPruner>();

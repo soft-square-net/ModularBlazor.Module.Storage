@@ -213,6 +213,24 @@ public interface IStorageStore
     /// <summary>How many blobs in use have a checksum, have none, and failed their last check; the oldest verification.</summary>
     Task<FixityCounts> FixityCountsAsync(CancellationToken ct);
 
+    /// <summary>Whether a restore of this blob is ready and its temporary copy has not expired at <paramref name="now"/>.</summary>
+    Task<bool> HasReadableRestoreAsync(string blobKey, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>A restore request by id, tracked.</summary>
+    Task<Core.RestoreAggregate.RestoreRequest?> RestoreAsync(Guid id, CancellationToken ct);
+
+    /// <summary>Restore requests, newest first (not tracked): <paramref name="by"/> only that requester's, <paramref name="activeOnly"/> only those not ended.</summary>
+    Task<IReadOnlyList<Core.RestoreAggregate.RestoreRequest>> RestoresAsync(string? by, bool activeOnly, int take, CancellationToken ct);
+
+    /// <summary>The restore requests of a blob that are not ended, tracked.</summary>
+    Task<IReadOnlyList<Core.RestoreAggregate.RestoreRequest>> ActiveRestoresOfBlobAsync(string blobKey, CancellationToken ct);
+
+    /// <summary>Requests the processor has to look at: new ones, in-progress ones not checked since <paramref name="pollBefore"/>, ready ones to announce or to expire; tracked.</summary>
+    Task<IReadOnlyList<Core.RestoreAggregate.RestoreRequest>> RestoresDueAsync(DateTimeOffset now, DateTimeOffset pollBefore, int take, CancellationToken ct);
+
+    /// <summary>Requests the provider accepted in [<paramref name="from"/>, <paramref name="to"/>), not tracked (the cost report).</summary>
+    Task<IReadOnlyList<Core.RestoreAggregate.RestoreRequest>> RestoresStartedAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct);
+
     /// <summary>Blobs whose last fixity check failed, newest first.</summary>
     Task<IReadOnlyList<Blob>> BrokenBlobsAsync(int take, CancellationToken ct);
 

@@ -32,6 +32,11 @@ public sealed class PlacementSetting : AggregateRoot<Guid>, ITenantOwned
     public string? ArchiveBucket { get; private set; }
     public string? ArchivePrefix { get; private set; }
 
+    /// <summary>The Deep tier's own placement (all three empty: the host's, if any).</summary>
+    public string? DeepConnection { get; private set; }
+    public string? DeepBucket { get; private set; }
+    public string? DeepPrefix { get; private set; }
+
     public DateTimeOffset UpdatedAt { get; private set; }
     public string UpdatedBy { get; private set; } = "";
 
@@ -66,13 +71,15 @@ public sealed class PlacementSetting : AggregateRoot<Guid>, ITenantOwned
             throw new DomainException("The prefix may not contain '|', empty segments, '.' or '..'.");
         if (c is not null && c.Contains('|')) throw new DomainException("A connection name may not contain '|'.");
         if (tier == Core.BlobAggregate.StorageTier.Cool) (CoolConnection, CoolBucket, CoolPrefix) = (c, b, pre);
-        else (ArchiveConnection, ArchiveBucket, ArchivePrefix) = (c, b, pre);
+        else if (tier == Core.BlobAggregate.StorageTier.Archive) (ArchiveConnection, ArchiveBucket, ArchivePrefix) = (c, b, pre);
+        else (DeepConnection, DeepBucket, DeepPrefix) = (c, b, pre);
         UpdatedAt = now;
         UpdatedBy = By(by);
     }
 
     /// <summary>Whether a tier other than Hot has a placement of its own.</summary>
-    public bool HasTiers => CoolConnection is not null || CoolBucket is not null || ArchiveConnection is not null || ArchiveBucket is not null;
+    public bool HasTiers => CoolConnection is not null || CoolBucket is not null || ArchiveConnection is not null || ArchiveBucket is not null
+        || DeepConnection is not null || DeepBucket is not null;
 
     /// <summary>Whether nothing is set any more (the row can go).</summary>
     public bool IsEmpty => Connection is null && Bucket is null && Prefix is null && Quota is null

@@ -4,6 +4,7 @@ using Amazon.Runtime;
 using Amazon.S3;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Storage.Core.ConnectionAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.CostAggregate;
 using soft.square.net.WebApi.Modules.Storage.UseCases.Blobs;
 
 namespace soft.square.net.WebApi.Modules.Storage.Infrastructure.Blobs;
@@ -50,6 +51,31 @@ internal sealed class BlobStores(IOptions<LocalBlobOptions> local, IOptions<Blob
         return connections.Value.Connections.ContainsKey(name.Trim()) ? ConnectionOrigin.Host : ConnectionOrigin.None;
     }
 
+    /// <summary>The kind of provider a connection talks to (see <see cref="IBlobStores.ProviderOf"/>).</summary>
+    public string ProviderOf(string name, ITenantConnectionSource? tenant)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Equals(BlobLocations.LocalDisk, StringComparison.OrdinalIgnoreCase)) return PriceProviders.Local;
+        var options = tenant?.Find(name.Trim())?.Options;
+        if (options is null && !connections.Value.Connections.TryGetValue(name.Trim(), out options)) return PriceProviders.S3Compatible;
+        return ProviderOf(options);
+    }
+
+    /// <summary>The storage class of a connection (see <see cref="IBlobStores.StorageClassOf"/>).</summary>
+    public string? StorageClassOf(string name, ITenantConnectionSource? tenant)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Equals(BlobLocations.LocalDisk, StringComparison.OrdinalIgnoreCase)) return null;
+        var options = tenant?.Find(name.Trim())?.Options;
+        if (options is null && !connections.Value.Connections.TryGetValue(name.Trim(), out options)) return null;
+        return StorageClassOf(name, options.StorageClass);
+    }
+
+    internal static string ProviderOf(BlobConnectionOptions options)
+    {
+        if (options.Kind == BlobConnectionKind.Local) return PriceProviders.Local;
+        if (PriceProviders.IsKnown(options.Provider)) return PriceProviders.Normalize(options.Provider);
+        return string.IsNullOrWhiteSpace(options.ServiceUrl) ? PriceProviders.AwsS3 : PriceProviders.S3Compatible;
+    }
+
     private IBlobStore Create(string location, BlobConnectionOptions? own, string? scope)
     {
         var (name, bucket, prefix) = BlobLocations.Parse(location);
@@ -66,7 +92,7 @@ internal sealed class BlobStores(IOptions<LocalBlobOptions> local, IOptions<Blob
             case BlobConnectionKind.S3:
                 if (string.IsNullOrWhiteSpace(bucket)) throw new InvalidOperationException($"No bucket for the storage connection '{name}'.");
                 var (client, presigner, protocol) = _clients.GetOrAdd(scope ?? name, _ => Clients(connection));
-                return new S3BlobStore(client, presigner, protocol, bucket, prefix, connection.CreateBucket, StorageClassOf(name, connection.StorageClass));
+                return new S3BlobStore(client, presigner, protocol, bucket, prefix, connection.CreateBucket, StorageClassOf(name, connection.StorageClass, ProviderOf(connection)));
             default:
                 throw new InvalidOperationException($"Unknown kind of storage connection '{name}'.");
         }
@@ -90,15 +116,13 @@ internal sealed class BlobStores(IOptions<LocalBlobOptions> local, IOptions<Blob
         }
     }
 
-    /// <summary>The connection's storage class, when it has one that is read at once; the classes that need a restore are refused.</summary>
-    internal static string? StorageClassOf(string name, string? storageClass)
-    {
-        if (string.IsNullOrWhiteSpace(storageClass)) return null;
-        var value = storageClass.Trim().ToUpperInvariant();
-        if (value is "GLACIER" or "DEEP_ARCHIVE")
-            throw new InvalidOperationException($"The storage connection '{name}' uses {value}, whose objects must be restored before they are read; use GLACIER_IR or STANDARD_IA.");
-        return value;
-    }
+    /// <summary>
+    /// The connection's storage class, upper case (empty: the bucket's default). The provider answers for a class it does not have;
+    /// tenant-owned connections are checked against the provider's tier list when they are saved (<see cref="ProviderTiers"/>).
+    /// GLACIER and DEEP_ARCHIVE objects must be restored before they are read: the placement checks keep such a connection to the Deep tier.
+    /// </summary>
+    internal static string? StorageClassOf(string name, string? storageClass, string provider = PriceProviders.AwsS3) =>
+        string.IsNullOrWhiteSpace(storageClass) ? null : storageClass.Trim().ToUpperInvariant();
 
     private static (AmazonS3Client, AmazonS3Client, Protocol) Clients(BlobConnectionOptions connection)
     {
@@ -175,4 +199,8 @@ internal sealed class ScopedBlobStores(BlobStores shared, ITenantConnectionSourc
     public IBlobStore Get(string location) => shared.Get(location, tenant);
 
     public ConnectionOrigin OriginOf(string connection) => shared.OriginOf(connection, tenant);
+
+    public string ProviderOf(string connection) => shared.ProviderOf(connection, tenant);
+
+    public string? StorageClassOf(string connection) => shared.StorageClassOf(connection, tenant);
 }

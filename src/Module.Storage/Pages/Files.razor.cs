@@ -500,6 +500,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
     private IReadOnlyList<VersionDto> _versions = [];
     private IReadOnlyDictionary<int, FileTierDto> _tiers = new Dictionary<int, FileTierDto>();
     private IReadOnlyList<HoldDto> _holds = [];
+    private IReadOnlyList<RestoreDto> _restores = [];
     private bool _versionsBusy;
 
     /// <summary>Opens "Previous versions" for a file: every kept version, newest first; open, restore or delete one.</summary>
@@ -520,11 +521,58 @@ public partial class Files : ComponentBase, IAsyncDisposable
         {
             _tiers = (await Api.GetFileTiersAsync(id)).ToDictionary(t => t.Version);
             _holds = [.. await Api.GetHoldsAsync(id)];
+            _restores = [.. (await Api.GetRestoresAsync(all: false, activeOnly: true)).Where(r => r.ItemId == id)];
         }
         catch (Exception ex) when (ex is StorageApiException or HttpRequestException)
         {
             _tiers = new Dictionary<int, FileTierDto>();
             _holds = [];
+            _restores = [];
+        }
+    }
+
+    /// <summary>A Deep-tier version whose bytes cannot be read until a restore is ready (a restored copy can be read until its date).</summary>
+    private bool NeedsRestore(int version) =>
+        _tiers.TryGetValue(version, out var t) && t.RestoreRequired == true && !(t.RestoredUntil is { } until && until > DateTimeOffset.UtcNow);
+
+    /// <summary>Where this version's restore stands, for the line under its tier.</summary>
+    private string? RestoreText(int version)
+    {
+        if (_restores.Where(r => r.Version == version).OrderByDescending(r => r.RequestedAt).FirstOrDefault() is { } r)
+            return r.Status switch
+            {
+                RestoreStatus.Ready => L["Restored copy available until {0}", (r.AvailableUntil ?? DateTimeOffset.UtcNow).ToLocalTime().ToString("g")].Value,
+                RestoreStatus.InProgress => L["Restoring… you will be told when it is ready."].Value,
+                RestoreStatus.Requested => L["Restore requested."].Value,
+                _ => null,
+            };
+        return _tiers.TryGetValue(version, out var t) && t.RestoreRequired == true
+            ? t.RestoredUntil is { } until && until > DateTimeOffset.UtcNow
+                ? L["Restored copy available until {0}", until.ToLocalTime().ToString("g")].Value
+                : L["In the Deep tier: request a restore to read it."].Value
+            : null;
+    }
+
+    private async Task RequestRestoreAsync(int version)
+    {
+        _versionsBusy = true;
+        StateHasChanged();
+        try
+        {
+            var r = await Api.RequestRestoreAsync(new RequestRestoreRequest { ItemId = _versionsOf!.Id, Version = version });
+            await MudTail.ToastAsync(r.EstimatedCost is { } cost && r.Currency is { } cur
+                ? L["Restore requested. Estimated cost {0} {1}{2}.", cost.ToString("0.####"), cur, r.EstimateIsPlaceholder ? " " + L["(placeholder prices, not a quote)"].Value : ""].Value
+                : L["Restore requested."].Value, "success");
+            await LoadLifecycleAsync(_versionsOf!.Id);
+        }
+        catch (Exception ex) when (ex is StorageApiException or HttpRequestException)
+        {
+            await MudTail.ToastAsync(Describe(ex), "error");
+        }
+        finally
+        {
+            _versionsBusy = false;
+            StateHasChanged();
         }
     }
 

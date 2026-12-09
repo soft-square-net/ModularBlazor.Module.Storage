@@ -1,0 +1,55 @@
+@page "/files/storage-restores"
+
+@*
+  Restore requests for Deep-tier files: the caller's own, and with storage.lifecycle everybody's. A restore waits on the
+  provider (minutes to two days), then the copy can be read for the days asked; the requester is told when it is ready.
+*@
+
+<PageHeader Title="@L["Restore requests"]" />
+
+<div class="mud-container mud-container--maxwidth-false st-page st-admin">
+  @if (_error is not null) { <p class="st-error" role="alert">@_error</p> }
+  @if (_status is not null) { <p class="st-muted" role="status">@_status</p> }
+
+  <p class="st-controls">
+    <label><input type="checkbox" @bind="_activeOnly" @bind:after="LoadAsync" /> @L["Only requests that are not over"]</label>
+    @if (_canSeeAll)
+    {
+      <label><input type="checkbox" @bind="_all" @bind:after="LoadAsync" /> @L["Everybody's requests"]</label>
+    }
+  </p>
+
+  @if (_requests is null && _error is null) { <p class="st-muted">@L["Loading…"]</p> }
+  else if (_requests is { Count: 0 }) { <p class="st-muted">@L["There are no restore requests."]</p> }
+  else if (_requests is not null)
+  {
+    <div class="st-scroll">
+      <table class="st-versions st-admin__table">
+        <thead><tr><th>@L["File"]</th><th>@L["Version"]</th><th>@L["Status"]</th><th>@L["Requested by"]</th><th>@L["Requested"]</th><th>@L["Available until"]</th><th>@L["Estimated cost"]</th><th></th></tr></thead>
+        <tbody>
+          @foreach (var r in _requests)
+          {
+            <tr>
+              <td>@(r.FileName ?? r.ItemId.ToString("N"))</td>
+              <td>@r.Version</td>
+              <td>@L[r.Status.ToString()]@if (r.Detail is not null) { <div class="st-muted">@r.Detail</div> }</td>
+              <td>@r.RequestedBy</td>
+              <td>@r.RequestedAt.ToLocalTime().ToString("g")</td>
+              <td>@(r.AvailableUntil is { } until ? until.ToLocalTime().ToString("g") : "—")</td>
+              <td>
+                @if (r.EstimatedCost is { } cost) { <span>@cost.ToString("0.00####") @r.Currency</span> @if (r.EstimateIsPlaceholder) { <span class="st-chip st-chip--warn">@L["placeholder"]</span> } }
+                else { <span>—</span> }
+              </td>
+              <td>
+                @if (r.Status is RestoreStatus.Requested or RestoreStatus.InProgress)
+                {
+                  <button type="button" class="st-btn" disabled="@_busy" @onclick="() => CancelAsync(r)">@L["Cancel"]</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

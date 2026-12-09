@@ -84,6 +84,7 @@ public sealed class CreateExportTicketHandler(IStorageStore store, ItemAccess ac
         if (blob is null) return Result<ExportTicketDto>.NotFound("The bytes of this version are missing.");
         if (blob.Scan != Core.ItemAggregate.ScanStatus.Clean) return Result<ExportTicketDto>.Conflict("The file has not been scanned clean: it cannot be exported yet.");
         if (blob.FixityBroken) return Result<ExportTicketDto>.Conflict("The bytes of this version failed their checksum: it cannot be exported.");
+        if (blob.RestoreRequired && !await store.HasReadableRestoreAsync(blob.Id, caller.Now, ct)) return RestoreRequired.Of<ExportTicketDto>(file.Name);
         var blobStore = stores.Get(blob.Location ?? "");
         var now = caller.Now;
         if (blob.Sha256 is null)

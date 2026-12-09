@@ -47,6 +47,7 @@ internal sealed class PlacementCensus(IServiceProvider services, ITenantDirector
     {
         uses.Add(new PlacementUse(who, Connection(placement.Connection), placement.Bucket));
         if (placement.Cool is { } cool) uses.Add(new PlacementUse($"{who} (cool tier)", Connection(cool.Connection), cool.Bucket));
+        if (placement.Deep is { } deep) uses.Add(new PlacementUse($"{who} (deep tier)", Connection(deep.Connection), deep.Bucket));
         if (placement.Archive is { } archive) uses.Add(new PlacementUse($"{who} (archive tier)", Connection(archive.Connection), archive.Bucket));
     }
 

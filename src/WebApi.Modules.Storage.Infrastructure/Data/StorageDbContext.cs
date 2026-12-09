@@ -14,6 +14,8 @@ using soft.square.net.WebApi.Modules.Storage.Core.PersonAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.PlacementAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.RenditionAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.QuotaAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.CostAggregate;
+using soft.square.net.WebApi.Modules.Storage.Core.RestoreAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.ShareAggregate;
 using soft.square.net.WebApi.Modules.Storage.Core.UploadAggregate;
 
@@ -49,6 +51,9 @@ public sealed class StorageDbContext(DbContextOptions<StorageDbContext> options,
     public DbSet<QuotaNode> QuotaNodes => Set<QuotaNode>();
     public DbSet<UsageCounter> UsageCounters => Set<UsageCounter>();
     public DbSet<QuotaReconcileRun> QuotaRuns => Set<QuotaReconcileRun>();
+    public DbSet<RestoreRequest> RestoreRequests => Set<RestoreRequest>();
+    public DbSet<PriceEntry> PriceEntries => Set<PriceEntry>();
+    public DbSet<UsageSnapshot> UsageSnapshots => Set<UsageSnapshot>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
