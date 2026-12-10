@@ -36,6 +36,16 @@ public sealed class StorageCaller(IAccessScopes access, IReadRepository<StorageG
     public async Task<bool> ReadsForArchiveAsync(CancellationToken ct) =>
         await IsAdminAsync(ct) || await access.HasPermissionAsync(StoragePermissions.ArchiveRead, ct);
 
+    /// <summary>
+    /// Whether the caller holds <c>storage.archive-write</c> (or administers Storage). The right opens the central archive's intake
+    /// inside collections only (see <see cref="InCollection"/>): the handlers that honour it check the item's chain.
+    /// </summary>
+    public async Task<bool> WritesForArchiveAsync(CancellationToken ct) =>
+        await IsAdminAsync(ct) || await access.HasPermissionAsync(StoragePermissions.ArchiveWrite, ct);
+
+    /// <summary>Whether the item, or a folder above it, is a collection: the only part of the tree <c>storage.archive-write</c> reaches.</summary>
+    public static bool InCollection(IReadOnlyList<Item> chain) => chain.Any(i => i.Role == FolderRole.Collection);
+
     /// <summary>The caller's rights on the last item of <paramref name="chain"/> (full control for Storage admins).</summary>
     public async Task<StorageRights> RightsAsync(IReadOnlyList<Item> chain, CancellationToken ct)
     {

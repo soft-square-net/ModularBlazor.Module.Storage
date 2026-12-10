@@ -45,11 +45,8 @@ public sealed class ArchiveRoutes
     }
 
     [Theory]
-    [InlineData("/collections", "POST")]
     [InlineData("/fixity", "GET")]
     [InlineData("/fixity/run", "POST")]
-    [InlineData("/imports", "POST")]
-    [InlineData("/imports/{id:guid}", "GET")]
     [InlineData("/imports", "GET")]
     public void TheArchiveRoutesAreForPeopleWhoUseStorage(string pattern, string method)
     {
@@ -78,6 +75,42 @@ public sealed class ArchiveRoutes
         // A holder of storage.lifecycle alone (no storage.access) reaches none of the three: it manages holds and tiers, it does not read.
         foreach (var e in opened.Select(o => all.Single(x => string.Join(",", Methods(x)) + " " + x.RoutePattern.RawText == o)))
             AnyOf(e).ShouldNotContain(StoragePermissions.Lifecycle);
+    }
+
+    [Theory]
+    [InlineData("/collections", "POST")]
+    [InlineData("/collections/by-name", "GET")]
+    [InlineData("/collections/{id:guid}/quota", "GET")]
+    [InlineData("/collections/{id:guid}/quota", "PUT")]
+    [InlineData("/imports", "POST")]
+    [InlineData("/imports/{id:guid}", "GET")]
+    [InlineData("/items/delete", "POST")]
+    [InlineData("/restores", "POST")]
+    public void TheIntakeRoutesAlsoOpenToTheArchiveWriteRight(string pattern, string method)
+    {
+        var endpoint = Endpoints().Single(e => e.RoutePattern.RawText == pattern && Methods(e).Contains(method));
+        AnyOf(endpoint).ShouldContain(StoragePermissions.ArchiveWrite);
+        AnyOf(endpoint).ShouldContain(StoragePermissions.Access);
+        AnyOf(endpoint).ShouldContain(StoragePermissions.Admin);
+    }
+
+    [Fact]
+    public void ArchiveWriteOpensExactlyTheIntakeRoutesAndNothingWiderThanThem()
+    {
+        var all = Endpoints();
+        var opened = all.Where(e => AnyOfOrEmpty(e).Contains(StoragePermissions.ArchiveWrite))
+            .Select(e => string.Join(",", Methods(e)) + " " + e.RoutePattern.RawText).Order().ToList();
+        opened.ShouldBe(
+        [
+            "DELETE /restores/{id:guid}", "GET /collections/{id:guid}/quota", "GET /collections/by-name", "GET /imports/{id:guid}", "GET /restores",
+            "POST /collections", "POST /imports", "POST /items/delete", "POST /restores", "PUT /collections/{id:guid}/quota"
+        ]);
+
+        // Not a way in to the file's content, listings, shares, settings or holds: those stay with their own rights.
+        opened.ShouldNotContain(o => o.Contains("/roots") || o.Contains("/folders") || o.Contains("/content") || o.Contains("/holds") || o.Contains("/admin") || o.Contains("/uploads"));
+        // archive-read stays three routes; archive-write adds none of them and holds no tier or hold route.
+        all.Where(e => AnyOfOrEmpty(e).Contains(StoragePermissions.ArchiveRead)).Count().ShouldBe(3);
+        all.Where(e => AnyOfOrEmpty(e).Contains(StoragePermissions.ArchiveWrite) && AnyOfOrEmpty(e).Contains(StoragePermissions.ArchiveRead)).ShouldBeEmpty();
     }
 
     private static IReadOnlyList<string> AnyOfOrEmpty(Endpoint endpoint) =>

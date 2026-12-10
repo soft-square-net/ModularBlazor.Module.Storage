@@ -8,6 +8,24 @@ using soft.square.net.WebApi.Modules.Storage.UseCases.Items;
 namespace soft.square.net.WebApi.Modules.Storage.UseCases.Placement;
 
 /// <summary>
+/// A collection of the tenant's shared files by its name (the top of the shared files only), for the service that made it and lost its id:
+/// <c>storage.archive-write</c>, <c>storage.lifecycle</c> or a Storage admin. Not a listing: one name, one answer.
+/// </summary>
+public sealed record FindCollectionQuery(string Name) : IQuery<Result<ItemDto>>;
+
+public sealed class FindCollectionHandler(IStorageStore store, StorageCaller caller) : IQueryHandler<FindCollectionQuery, Result<ItemDto>>
+{
+    public async ValueTask<Result<ItemDto>> Handle(FindCollectionQuery query, CancellationToken ct)
+    {
+        if (!await caller.ManagesLifecycleAsync(ct) && !await caller.WritesForArchiveAsync(ct)) return Result<ItemDto>.Forbidden(StorageMessages.Denied);
+        var top = await store.TopFolderAsync(FolderRole.Root, ct);
+        if (top is null || string.IsNullOrWhiteSpace(query.Name)) return Result<ItemDto>.NotFound("There is no such collection.");
+        var found = await store.ChildByNameAsync(top.Id, query.Name.Trim(), ct);
+        return found is { Role: FolderRole.Collection, IsDeleted: false } ? ItemDto.From(found, StorageRights.ReadAttributes) : Result<ItemDto>.NotFound("There is no such collection.");
+    }
+}
+
+/// <summary>
 /// Makes a collection: a system folder (<see cref="FolderRole.Collection"/>) in the shared files (or in another collection) for
 /// one owner's archived files, optionally with a placement of its own (a bucket and prefix; that part needs the rights to choose
 /// a connection). For <c>storage.lifecycle</c> services (Archiving) and Storage admins; the folder inherits its parent's access.
@@ -19,7 +37,7 @@ public sealed class CreateCollectionHandler(IStorageStore store, StorageCaller c
 {
     public async ValueTask<Result<ItemDto>> Handle(CreateCollectionCommand command, CancellationToken ct)
     {
-        if (!await caller.ManagesLifecycleAsync(ct)) return Result<ItemDto>.Forbidden(StorageMessages.Denied);
+        if (!await caller.ManagesLifecycleAsync(ct) && !await caller.WritesForArchiveAsync(ct)) return Result<ItemDto>.Forbidden(StorageMessages.Denied);
         if (command.Placement is not null)
         {
             if (!await FolderPlacementRights.MayChooseAsync(caller, ct)) return Result<ItemDto>.Forbidden(StorageMessages.Denied);
@@ -31,6 +49,8 @@ public sealed class CreateCollectionHandler(IStorageStore store, StorageCaller c
         {
             var chain = await store.ChainAsync(id, ct);
             if (chain is null || chain.Any(i => i.IsDeleted)) return Result<ItemDto>.NotFound(StorageMessages.NotFound);
+            // Short of a Storage admin, collections are made at the top of the shared files or inside another collection, nowhere else.
+            if (!await caller.IsAdminAsync(ct) && !StorageCaller.InCollection(chain)) return Result<ItemDto>.Forbidden(StorageMessages.Denied);
             parent = chain[^1];
         }
         else parent = await store.TopFolderAsync(FolderRole.Root, ct);

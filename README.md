@@ -559,6 +559,18 @@ token's tenant is the only one it reads). Bin, withdrawn, unscanned, fixity-brok
 alone still cannot read (it is for holds and tiers). It is not limited to the files a rule names (Storage does not know the rules): a stolen token can read
 any file whose id it knows (ids are random GUIDs, there is no listing) and make a ticket for it, but cannot enumerate, change or remove anything.
 
+**`storage.archive-write`: the central archive's intake, inside collections only.** For Archiving's service client in the `archive` tenant, in place of
+`storage.admin`. With `storage.archive-read` (a file's link and export ticket) and `storage.lifecycle` + `storage.legal-holds` (holds, tiers, the cost
+report) it covers everything the central side asks of Storage. It opens exactly these routes besides `storage.access`: `POST /collections`,
+`GET /collections/by-name?name=` (find a collection of the shared files by name), `GET` and `PUT /collections/{id}/quota`, `POST /imports` and
+`GET /imports/{id}`, `POST /items/delete` and `POST`, `GET`, `DELETE` of `/restores`. The use cases keep it to collections, whatever the caller's lists say:
+a collection is made at the top of the shared files or inside another collection; an import goes into a collection (or a folder in one); a file is
+deleted (permanent or to the bin; a held file is still kept) or restored only when it is a file inside a collection, never a folder or a collection
+itself. Everywhere else (any other folder, listing, reading content, renaming, moving, sharing, access lists, settings, connections, quotas outside
+collections) it is refused like any caller with no entry. **`storage.lifecycle` alone no longer skips the folder's list for an import** (it never
+reached the route without `storage.access`): importing needs Create files on the folder, or `storage.archive-write` inside a collection. A stolen token of
+the central client can therefore still do harm inside the archive's collections (add, delete and restore files there); it cannot touch anything else.
+
 **Export tickets and import by ticket.** `POST /items/{id}/export-ticket` makes a signed (Data Protection), expiring
 (`Storage:Exchange:TicketLifetime` 15 minutes, at most `MaxTicketLifetime` 1 hour), single-use grant for one version of a clean, not
 withdrawn file: where the bytes are, size, SHA-256 and, for S3, a presigned link; optionally `forTenant`. `POST /imports` with a ticket and a folder

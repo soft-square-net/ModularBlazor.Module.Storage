@@ -63,7 +63,7 @@ internal static class ImportPlans
 
 /// <summary>
 /// Starts importing a file version by an export ticket (see <see cref="CreateExportTicketCommand"/>) into a folder: the caller needs
-/// Create files on it (lifecycle callers, such as Archiving's service, and Storage admins, need no list entry). The ticket must be
+/// Create files on it (Storage admins, and <c>storage.archive-write</c> inside a collection, need no list entry). The ticket must be
 /// valid, unexpired, for this tenant (when it names one) and unused: each ticket makes one import, ever. The job runs in the
 /// processor (see <see cref="ImportRunner"/>); the bytes are copied (server side when both sides share a connection, else streamed),
 /// and their size and SHA-256 must match the ticket's before the file appears.
@@ -76,10 +76,13 @@ public sealed class StartImportHandler(IStorageStore store, ItemAccess access, S
     public async ValueTask<Result<ImportDto>> Handle(StartImportCommand command, CancellationToken ct)
     {
         IReadOnlyList<Item> chain;
-        if (await caller.ManagesLifecycleAsync(ct))
+        // No entry on the folder's list is needed by a Storage admin, or by storage.archive-write inside a collection (the central archive's
+        // intake): everyone else, lifecycle services included, needs Create files on the folder like any user.
+        var intake = await caller.WritesForArchiveAsync(ct);
+        var found = intake ? await store.ChainAsync(command.FolderId, ct) : null;
+        if (intake && found is not null && StorageCaller.InCollection(found))
         {
-            var found = await store.ChainAsync(command.FolderId, ct);
-            if (found is null || found.Any(i => i.IsDeleted)) return Result<ImportDto>.NotFound(StorageMessages.NotFound);
+            if (found.Any(i => i.IsDeleted)) return Result<ImportDto>.NotFound(StorageMessages.NotFound);
             chain = found;
         }
         else

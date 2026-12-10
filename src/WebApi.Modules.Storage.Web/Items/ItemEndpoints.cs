@@ -11,6 +11,15 @@ public sealed record RenameRequest(string Name, int? Version);
 /// <summary>The Explorer's folder and file endpoints. Each sends one command or query; the use case checks the item's access list.</summary>
 public static class ItemEndpoints
 {
+    /// <summary>Deleting: Storage users (their lists decide), and <c>storage.archive-write</c> for a file inside a collection (the use case checks).</summary>
+    public static void MapDelete(IEndpointRouteBuilder app)
+    {
+        app.MapPost("/items/delete", async (DeleteItemsCommand command, ISender sender, CancellationToken ct) =>
+                (await sender.Send(command, ct)).ToOkResult())
+            .WithName("Storage_DeleteItems")
+            .WithSummary("Delete to the recycle bin; permanent: true removes them for good (Shift+Delete).");
+    }
+
     public static void Map(IEndpointRouteBuilder app)
     {
         app.MapGet("/roots", async (ISender sender, CancellationToken ct) => (await sender.Send(new GetRootsQuery(), ct)).ToOkResult())
@@ -50,11 +59,6 @@ public static class ItemEndpoints
                 (await sender.Send(command, ct)).ToOkResult())
             .WithName("Storage_CopyItems")
             .WithSummary("Copy and paste: copies inherit from the destination; file copies share their blob.");
-
-        app.MapPost("/items/delete", async (DeleteItemsCommand command, ISender sender, CancellationToken ct) =>
-                (await sender.Send(command, ct)).ToOkResult())
-            .WithName("Storage_DeleteItems")
-            .WithSummary("Delete to the recycle bin; permanent: true removes them for good (Shift+Delete).");
 
         app.MapGet("/recycle-bin", async (ISender sender, CancellationToken ct) => (await sender.Send(new GetRecycleBinQuery(), ct)).ToOkResult())
             .WithName("Storage_GetRecycleBin")

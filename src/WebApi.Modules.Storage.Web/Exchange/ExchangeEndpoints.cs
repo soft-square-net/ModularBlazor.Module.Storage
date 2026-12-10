@@ -15,7 +15,8 @@ public sealed record StartImportRequest(string Ticket, Guid FolderId, string? Na
 /// </summary>
 public static class ExchangeEndpoints
 {
-    public static void Map(IEndpointRouteBuilder app)
+    /// <summary>Starting an import and reading it: Storage users, and <c>storage.archive-write</c> into a collection (the use case checks the folder).</summary>
+    public static void MapImports(IEndpointRouteBuilder app)
     {
         app.MapPost("/imports", async (StartImportRequest request, ISender sender, CancellationToken ct) =>
                 (await sender.Send(new StartImportCommand(request.Ticket, request.FolderId, request.Name, request.Conflict), ct)).ToOkResult())
@@ -25,7 +26,10 @@ public static class ExchangeEndpoints
         app.MapGet("/imports/{id:guid}", async (Guid id, ISender sender, CancellationToken ct) => (await sender.Send(new GetImportQuery(id), ct)).ToOkResult())
             .WithName("Storage_GetImport")
             .WithSummary("An import's state: pending, running, completed (with the new file) or failed (with why).");
+    }
 
+    public static void Map(IEndpointRouteBuilder app)
+    {
         app.MapGet("/imports", async (int? take, ISender sender, CancellationToken ct) => (await sender.Send(new ListImportsQuery(take ?? 50), ct)).ToOkResult())
             .WithName("Storage_ListImports")
             .WithSummary("The tenant's recent imports, newest first.");

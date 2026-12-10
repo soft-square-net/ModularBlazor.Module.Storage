@@ -27,6 +27,7 @@ namespace soft.square.net.WebApi.Modules.Storage.Web;
 /// withdrawals (<c>storage.withdraw</c>, or Storage users who may read the file, to read them)
 /// the event feed (<c>storage.events</c>, for workflow services, or <c>storage.admin</c>)
 /// a file's properties, download link and export ticket by id (<c>storage.archive-read</c> too, for Archiving's service client)
+/// collections and their quota, imports by ticket and deleting a file (<c>storage.archive-write</c> too, for Archiving's service client in the archive tenant; the use cases keep it to collections)
 /// the quota tree (<c>storage.admin</c> or <c>storage.quota.manage</c> on a unit; everyone who uses Storage reads their own bars)
 /// and bucket administration (<c>platform.modules.manage</c>: connections, buckets, tenants' placements; the tenant's own placement is read by <c>storage.admin</c> too).
 /// </summary>
@@ -52,6 +53,12 @@ public sealed class StorageRoutes : ICarterModule
         ItemEndpoints.MapReadOne(readOne);
         ExchangeEndpoints.MapExportTicket(readOne);
 
+        // The central archive's intake (storage.archive-write): collections and their quota, imports, restores and deleting a file; the use cases keep it to collections.
+        var intake = storage.MapGroup("").RequirePermission(StoragePermissions.Access, StoragePermissions.Admin, StoragePermissions.ArchiveWrite);
+        PlacementEndpoints.MapCollections(intake);
+        ExchangeEndpoints.MapImports(intake);
+        ItemEndpoints.MapDelete(intake);
+
         var admins = storage.MapGroup("").RequirePermission(StoragePermissions.Admin);
         AccessEndpoints.MapAdmin(admins);
         ItemEndpoints.MapAdmin(admins);
@@ -61,7 +68,7 @@ public sealed class StorageRoutes : ICarterModule
         QuotaEndpoints.MapManage(storage.MapGroup("").RequirePermission(StoragePermissions.Admin, StoragePermissions.QuotaManage));
 
         HoldEndpoints.Map(storage.MapGroup("").RequirePermission(StoragePermissions.Access, StoragePermissions.Admin, StoragePermissions.Lifecycle));
-        RestoreEndpoints.Map(storage.MapGroup("").RequirePermission(StoragePermissions.Access, StoragePermissions.Admin, StoragePermissions.Lifecycle));
+        RestoreEndpoints.Map(storage.MapGroup("").RequirePermission(StoragePermissions.Access, StoragePermissions.Admin, StoragePermissions.Lifecycle, StoragePermissions.ArchiveWrite));
         // Costs: the use cases tell the report (admin or lifecycle) from the price table's writes (admin).
         CostEndpoints.Map(storage.MapGroup("").RequirePermission(StoragePermissions.Admin, StoragePermissions.Lifecycle));
 

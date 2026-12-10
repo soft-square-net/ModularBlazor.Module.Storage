@@ -17,9 +17,17 @@ public sealed class DeleteItemsHandler(IStorageStore store, ItemAccess access, S
         var failed = new List<BatchFailure>();
         foreach (var id in command.Ids.Distinct())
         {
-            var reached = await access.ReachAsync(id, StorageRights.None, ct);
+            // storage.archive-write: a file inside a collection goes without an entry on its list (the central archive's purge); nothing else does.
+            Result<Reached> reached;
+            var byIntake = false;
+            if (await caller.WritesForArchiveAsync(ct) && await store.ChainAsync(id, ct) is { } chain && !chain.Any(i => i.IsDeleted) && !chain[^1].IsFolder && StorageCaller.InCollection(chain))
+            {
+                reached = new Reached(chain, StorageRights.FullControl);
+                byIntake = true;
+            }
+            else reached = await access.ReachAsync(id, StorageRights.None, ct);
             if (!reached.IsSuccess) { failed.Add(new BatchFailure(id, string.Join(" ", reached.Errors))); continue; }
-            if (!await access.CanRemoveAsync(reached.Value, ct)) { failed.Add(new BatchFailure(id, StorageMessages.Denied)); continue; }
+            if (!byIntake && !await access.CanRemoveAsync(reached.Value, ct)) { failed.Add(new BatchFailure(id, StorageMessages.Denied)); continue; }
             if (await Holds.HoldGuard.WhyKeptAsync(store, reached.Value.Item, ct) is { } kept) { failed.Add(new BatchFailure(id, kept)); continue; }
             try
             {
