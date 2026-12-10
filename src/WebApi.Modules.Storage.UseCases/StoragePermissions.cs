@@ -29,6 +29,15 @@ public static class StoragePermissions
     /// </summary>
     public const string ArchiveRead = "storage.archive-read";
 
+    /// <summary>
+    /// The central archive's intake, inside its collections only: make collections and read or set their quota, import files into a
+    /// collection by ticket, ask for a Deep-tier file of a collection to be restored, and delete a file of a collection (a held file is
+    /// still kept). For the service client of Archiving in the <c>archive</c> tenant, in place of <see cref="Admin"/>. It lists no
+    /// folder, writes nowhere outside a collection, shares nothing, changes no access list or setting, and reads nothing by itself
+    /// (reading one file by id is <see cref="ArchiveRead"/>); holds and tiers are <see cref="Lifecycle"/>.
+    /// </summary>
+    public const string ArchiveWrite = "storage.archive-write";
+
     /// <summary>Release legal holds (placing one needs <see cref="Lifecycle"/> or <see cref="Admin"/>).</summary>
     public const string LegalHolds = "storage.legal-holds";
 
@@ -59,6 +68,7 @@ public static class StoragePermissions
         new(Events, "Read Storage's event feed (what was created, changed, moved, deleted or scanned, with names but no content): for workflow services."),
         new(Lifecycle, "Place and release holds on files and move files between storage tiers: for the services of other modules (Content, Archiving)."),
         new(ArchiveRead, "Read single files by id for the archive: a file's properties, a download link and an export ticket. No browsing, writing, deleting or sharing: for the service client of Archiving."),
+        new(ArchiveWrite, "The central archive's intake, inside its collections only: make collections and set their quota, import files into a collection by ticket, ask for a file's restore and delete a file of a collection. No browsing, no writing outside collections, no sharing or settings: for the service client of Archiving in the archive tenant."),
         new(LegalHolds, "Release legal holds on files, reinstate files withdrawn for legal reasons and read the notes of legal withdrawals."),
         new(Withdraw, "Withdraw (take down) a file or one of its versions so it is never served again, and reinstate it (a legal withdrawal also needs storage.legal-holds)."),
         new(QuotaManage, "Manage storage quotas of a unit: divide its quota among its sub-units, set its users' quotas and bind folders to it. Granted on a unit; covers the units below it. Not while acting as someone.")

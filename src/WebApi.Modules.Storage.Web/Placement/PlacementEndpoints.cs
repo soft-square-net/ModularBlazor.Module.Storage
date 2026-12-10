@@ -10,8 +10,10 @@ public sealed record SetCollectionQuotaRequest(long? Limit);
 /// <summary>Collections (a folder with a place of its own), folder placements and the fixity job.</summary>
 public static class PlacementEndpoints
 {
-    /// <summary>Everyone who may place files: collections and fixity need lifecycle or admin (the use cases check).</summary>
-    public static void Map(IEndpointRouteBuilder app)
+    /// <summary>
+    /// Collections and their quota: Storage users (the use cases ask for lifecycle or admin) and <c>storage.archive-write</c>, the central archive's intake.
+    /// </summary>
+    public static void MapCollections(IEndpointRouteBuilder app)
     {
         app.MapPost("/collections", async (CreateCollectionRequest request, ISender sender, CancellationToken ct) =>
                 (await sender.Send(new CreateCollectionCommand(request.ParentId, request.Name, request.Placement), ct)).ToOkResult())
@@ -28,6 +30,15 @@ public static class PlacementEndpoints
             .WithName("Storage_SetCollectionQuota")
             .WithSummary("Set a collection's byte limit: a node in the quota tree under the tenant, bound to the folder so its files are counted (storage.lifecycle).");
 
+        app.MapGet("/collections/by-name", async (string name, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new FindCollectionQuery(name), ct)).ToOkResult())
+            .WithName("Storage_FindCollection")
+            .WithSummary("A collection of the shared files by its name (storage.lifecycle or storage.archive-write): one answer, never a listing.");
+    }
+
+    /// <summary>Everyone who may place files: fixity needs lifecycle or admin (the use cases check).</summary>
+    public static void Map(IEndpointRouteBuilder app)
+    {
         app.MapGet("/folders/{id:guid}/placement", async (Guid id, ISender sender, CancellationToken ct) =>
                 (await sender.Send(new GetFolderPlacementQuery(id), ct)).ToOkResult())
             .WithName("Storage_GetFolderPlacement")

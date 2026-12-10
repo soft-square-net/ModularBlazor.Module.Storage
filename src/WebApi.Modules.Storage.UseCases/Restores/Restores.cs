@@ -36,7 +36,11 @@ public sealed class RequestRestoreHandler(ItemAccess access, IStorageStore store
 {
     public async ValueTask<Result<RestoreDto>> Handle(RequestRestoreCommand command, CancellationToken ct)
     {
-        var reached = await FileVersions.ReachAsync(access, command.ItemId, command.Version, ct);
+        // storage.archive-write: a file inside a collection is restored without an entry on its list (the central archive); nothing else is.
+        var chain = await caller.WritesForArchiveAsync(ct) ? await store.ChainAsync(command.ItemId, ct) : null;
+        var reached = chain is not null && StorageCaller.InCollection(chain)
+            ? await FileVersions.ReachAsManagerAsync(store, command.ItemId, command.Version, ct)
+            : await FileVersions.ReachAsync(access, command.ItemId, command.Version, ct);
         if (!reached.IsSuccess) return reached.As<RestoreDto>();
         var (item, version) = reached.Value;
         var safe = await FileVersions.SafeAsync(store, item, version, ct, withRestore: false);

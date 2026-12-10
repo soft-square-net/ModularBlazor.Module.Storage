@@ -21,7 +21,7 @@ public sealed class SetCollectionQuotaHandler(IStorageStore store, IQuotaStore q
 {
     public async ValueTask<Result<CollectionQuotaDto>> Handle(SetCollectionQuotaCommand c, CancellationToken ct)
     {
-        if (!await caller.IsAdminAsync(ct) && !await caller.ManagesLifecycleAsync(ct)) return Result<CollectionQuotaDto>.Forbidden(StorageMessages.Denied);
+        if (!await caller.IsAdminAsync(ct) && !await caller.ManagesLifecycleAsync(ct) && !await caller.WritesForArchiveAsync(ct)) return Result<CollectionQuotaDto>.Forbidden(StorageMessages.Denied);
         if (c.Limit is < 0) return Result<CollectionQuotaDto>.Invalid(new ValidationError("A quota cannot be negative."));
         var chain = await store.ChainAsync(c.FolderId, ct);
         if (chain is null || chain.Any(i => i.IsDeleted) || chain[^1] is not { Role: FolderRole.Collection } folder)
@@ -67,7 +67,7 @@ public sealed class GetCollectionQuotaHandler(IStorageStore store, IQuotaStore q
 {
     public async ValueTask<Result<CollectionQuotaDto>> Handle(GetCollectionQuotaQuery q, CancellationToken ct)
     {
-        if (!await caller.IsAdminAsync(ct) && !await caller.ManagesLifecycleAsync(ct)) return Result<CollectionQuotaDto>.Forbidden(StorageMessages.Denied);
+        if (!await caller.IsAdminAsync(ct) && !await caller.ManagesLifecycleAsync(ct) && !await caller.WritesForArchiveAsync(ct)) return Result<CollectionQuotaDto>.Forbidden(StorageMessages.Denied);
         var chain = await store.ChainAsync(q.FolderId, ct);
         if (chain is null || chain.Any(i => i.IsDeleted) || chain[^1] is not { Role: FolderRole.Collection } folder)
             return Result<CollectionQuotaDto>.NotFound("There is no such collection.");
