@@ -85,78 +85,6 @@
         }
       }
     },
-    "/api/storage/items/{id}": {
-      "get": {
-        "tags": [
-          "Storage"
-        ],
-        "summary": "An item's properties, path and versions (Read attributes).",
-        "operationId": "Storage_GetItem",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ItemDetail"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "Storage"
-        ],
-        "summary": "Rename (Delete on the item, or Delete children on its folder).",
-        "operationId": "Storage_RenameItem",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RenameRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ItemDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/storage/items/batch": {
       "post": {
         "tags": [
@@ -222,6 +150,78 @@
         }
       }
     },
+    "/api/storage/items/{id}": {
+      "patch": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Rename (Delete on the item, or Delete children on its folder).",
+        "operationId": "Storage_RenameItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "An item's properties, path and versions (Read attributes).",
+        "operationId": "Storage_GetItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/items/move": {
       "post": {
         "tags": [
@@ -265,37 +265,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CopyItemsCommand"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BatchResult"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/storage/items/delete": {
-      "post": {
-        "tags": [
-          "Storage"
-        ],
-        "summary": "Delete to the recycle bin; permanent: true removes them for good (Shift+Delete).",
-        "operationId": "Storage_DeleteItems",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DeleteItemsCommand"
               }
             }
           },
@@ -535,53 +504,6 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/storage/items/{id}/link": {
-      "get": {
-        "tags": [
-          "Storage"
-        ],
-        "summary": "A short-lived URL to download or show a file without the access token (img, video, PDF viewer).",
-        "operationId": "Storage_GetDownloadLink",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "version",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "inline",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DownloadLink"
                 }
               }
             }
@@ -1472,78 +1394,7 @@
         }
       }
     },
-    "/api/storage/items/{id}/export-ticket": {
-      "post": {
-        "tags": [
-          "Storage"
-        ],
-        "summary": "A signed, expiring, single-use ticket to import a clean file's version (with its SHA-256) into another tenant.",
-        "operationId": "Storage_CreateExportTicket",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateExportTicketRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExportTicketDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/storage/imports": {
-      "post": {
-        "tags": [
-          "Storage"
-        ],
-        "summary": "Import a file by ticket into a folder: checks the ticket, reserves the quota and queues the copy.",
-        "operationId": "Storage_StartImport",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StartImportRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportDto"
-                }
-              }
-            }
-          }
-        }
-      },
       "get": {
         "tags": [
           "Storage"
@@ -1575,26 +1426,23 @@
             }
           }
         }
-      }
-    },
-    "/api/storage/imports/{id}": {
-      "get": {
+      },
+      "post": {
         "tags": [
           "Storage"
         ],
-        "summary": "An import's state: pending, running, completed (with the new file) or failed (with why).",
-        "operationId": "Storage_GetImport",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
+        "summary": "Import a file by ticket into a folder: checks the ticket, reserves the quota and queues the copy.",
+        "operationId": "Storage_StartImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartImportRequest"
+              }
             }
-          }
-        ],
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -1602,109 +1450,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ImportDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/storage/collections": {
-      "post": {
-        "tags": [
-          "Storage"
-        ],
-        "summary": "Make a collection: a folder that may keep its files in a bucket and prefix of its own (storage.lifecycle; choosing the place needs storage.connections).",
-        "operationId": "Storage_CreateCollection",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateCollectionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ItemDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/storage/collections/{id}/quota": {
-      "get": {
-        "tags": [
-          "Storage"
-        ],
-        "summary": "A collection's byte limit and what its folder holds (storage.lifecycle).",
-        "operationId": "Storage_GetCollectionQuota",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CollectionQuotaDto"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Storage"
-        ],
-        "summary": "Set a collection's byte limit: a node in the quota tree under the tenant, bound to the folder so its files are counted (storage.lifecycle).",
-        "operationId": "Storage_SetCollectionQuota",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetCollectionQuotaRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CollectionQuotaDto"
                 }
               }
             }
@@ -1852,6 +1597,292 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FixityRound"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/items/{id}/link": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "A short-lived URL to download or show a file without the access token (img, video, PDF viewer).",
+        "operationId": "Storage_GetDownloadLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "inline",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadLink"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/items/{id}/export-ticket": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "A signed, expiring, single-use ticket to import a clean file's version (with its SHA-256) into another tenant.",
+        "operationId": "Storage_CreateExportTicket",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExportTicketRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportTicketDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/collections": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Make a collection: a folder that may keep its files in a bucket and prefix of its own (storage.lifecycle; choosing the place needs storage.connections).",
+        "operationId": "Storage_CreateCollection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCollectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/collections/{id}/quota": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "A collection's byte limit and what its folder holds (storage.lifecycle).",
+        "operationId": "Storage_GetCollectionQuota",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionQuotaDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Set a collection's byte limit: a node in the quota tree under the tenant, bound to the folder so its files are counted (storage.lifecycle).",
+        "operationId": "Storage_SetCollectionQuota",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCollectionQuotaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionQuotaDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/collections/by-name": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "A collection of the shared files by its name (storage.lifecycle or storage.archive-write): one answer, never a listing.",
+        "operationId": "Storage_FindCollection",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/imports/{id}": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "An import's state: pending, running, completed (with the new file) or failed (with why).",
+        "operationId": "Storage_GetImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/items/delete": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Delete to the recycle bin; permanent: true removes them for good (Shift+Delete).",
+        "operationId": "Storage_DeleteItems",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteItemsCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
                 }
               }
             }
