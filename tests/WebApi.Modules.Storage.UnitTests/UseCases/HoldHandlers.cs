@@ -256,4 +256,21 @@ public class HoldHandlers
         events.ReceivedCalls().Count().ShouldBe(1); // renames stay in the feed only
         _f.Store.Received(2).Add(Arg.Any<StorageEvent>());
     }
+
+    [Fact]
+    public async Task AFirstUploadPublishesFileCreatedAndAFolderPublishesNothing()
+    {
+        var events = Substitute.For<IIntegrationEvents>();
+        var writer = new ItemEventWriter(_f.Store, events);
+        var file = Guid.NewGuid();
+        var folder = Guid.NewGuid();
+
+        await writer.HandleAsync(new ItemEvent(StorageEventTypes.Created, file, ItemKind.File, "lead.jpg", null, 1, "ana", Now), Ct);
+        await writer.HandleAsync(new ItemEvent(StorageEventTypes.Created, folder, ItemKind.Folder, "Photos", null, null, "ana", Now), Ct);
+        await writer.HandleAsync(new ItemEvent(StorageEventTypes.Versioned, file, ItemKind.File, "lead.jpg", null, 2, "ana", Now), Ct);
+
+        events.Received(1).Publish(StorageIntegration.FileCreated, Arg.Is<StorageItemChanged>(d => d.ItemId == file && d.FileVersion == 1), $"item:{file:D}");
+        events.Received(1).Publish(StorageIntegration.FileVersioned, Arg.Is<StorageItemChanged>(d => d.ItemId == file && d.FileVersion == 2), $"item:{file:D}");
+        events.ReceivedCalls().Count().ShouldBe(2);
+    }
 }

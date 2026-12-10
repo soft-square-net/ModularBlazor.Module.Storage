@@ -45,7 +45,7 @@ public sealed class ItemEventWriter(IStorageStore store, IIntegrationEvents? eve
     public Task HandleAsync(ItemEvent domainEvent, CancellationToken cancellationToken)
     {
         store.Add(StorageEvent.From(domainEvent));
-        if (events is not null && StorageIntegration.TypeOf(domainEvent.Type) is { } type)
+        if (events is not null && StorageIntegration.TypeOf(domainEvent) is { } type)
             events.Publish(type, StorageIntegration.Data(domainEvent, tenant?.TenantId ?? ""), $"item:{domainEvent.ItemId:D}");
         return Task.CompletedTask;
     }
@@ -54,11 +54,13 @@ public sealed class ItemEventWriter(IStorageStore store, IIntegrationEvents? eve
 /// <summary>
 /// The integration events Storage publishes (<c>storage.*.v1</c>), each with a <see cref="StorageItemChanged"/>, but
 /// the takedown pair with their own data (<see cref="StorageFileWithdrawn"/>, <see cref="StorageFileReinstated"/>).
-/// Only what other modules need: new versions, deletions and purges, holds and tiers, withdrawals. The feed
+/// Only what other modules need: new files, new versions, deletions and purges, holds and tiers, withdrawals. The feed
 /// (<c>GET /events</c>) has all.
 /// </summary>
 public static class StorageIntegration
 {
+    /// <summary>A file was created (its first version): the upload, a copy, an import. Folders publish nothing.</summary>
+    public const string FileCreated = "storage.file-created.v1";
     public const string FileVersioned = "storage.file-versioned.v1";
     public const string ItemDeleted = "storage.item-deleted.v1";
     public const string ItemRestored = "storage.item-restored.v1";
@@ -70,6 +72,10 @@ public static class StorageIntegration
     public const string FileReinstated = "storage.file-reinstated.v1";
     /// <summary>A Deep-tier file's restore is ready: Archiving and Elsa tell the requester.</summary>
     public const string RestoreReady = "storage.restore-ready.v1";
+
+    /// <summary>The integration event for a feed event: a created file is <see cref="FileCreated"/>, a created folder has none.</summary>
+    public static string? TypeOf(ItemEvent e) =>
+        e.Type == StorageEventTypes.Created ? (e.Kind == ItemKind.File ? FileCreated : null) : TypeOf(e.Type);
 
     public static string? TypeOf(string feedType) => feedType switch
     {
