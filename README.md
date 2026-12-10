@@ -99,7 +99,7 @@ playground/    Aspire AppHost: the platform (from a Platform checkout) with this
   `POST /items/tier` asks for a move; the processor copies the bytes and the thumbnail, switches the blob, then deletes
   the old copy, so the file stays readable throughout. Every tier is read at once: classes that need a restore
   (`GLACIER`, `DEEP_ARCHIVE`) are refused. "Previous versions" shows each version's tier.
-- **Integration events** (`storage.*.v1`, data `StorageItemChanged`): `file-versioned`, `item-deleted`,
+- **Integration events** (`storage.*.v1`, data `StorageItemChanged`): `file-created` (the first version: upload, copy, import), `file-versioned` (each later one), `item-deleted`,
   `item-restored`, `item-purged`, `hold-changed`, `versions-pruned`, `tier-changed`, published with the change.
 - **The change feed** (an outbox, `storage.events`): every create, new version, rename, move, delete, restore, purge
   and scan verdict is a row written in the same transaction as the change, kept `Storage:EventRetentionDays`. Elsa (or
