@@ -87,7 +87,7 @@ internal sealed class StorageProcessor(IServiceProvider services, ITenantDirecto
                 if (done.Moved > 0)
                     _log.LogInformation("Storage processing of {Tenant}: {Moved} blobs moved.", tenant.Id, done.Moved);
                 more = done.Relocating;
-                if (done.Scanned < ProcessHandler.Batch && done.Thumbnails < ProcessHandler.Batch && !done.Relocating && done.Hashed < 1 && done.Imported < 1) break;
+                if (done.Scanned < ProcessHandler.Batch && done.Thumbnails < ProcessHandler.Batch && done.Measured < ProcessHandler.Batch && !done.Relocating && done.Hashed < 1 && done.Imported < 1) break;
             }
             if (more) work.Notify(tenant.Id); // the next pass of the move, after the others had their turn
         }

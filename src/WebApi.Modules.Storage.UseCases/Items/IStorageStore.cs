@@ -110,6 +110,9 @@ public interface IStorageStore
     /// <summary>Up to <paramref name="take"/> clean blobs waiting for a thumbnail, oldest first.</summary>
     Task<IReadOnlyList<Blob>> BlobsToThumbnailAsync(int take, CancellationToken ct);
 
+    /// <summary>Up to <paramref name="take"/> clean blobs with a thumbnail whose pixel size was never read (images stored before sizes were kept at upload), oldest first.</summary>
+    Task<IReadOnlyList<Blob>> BlobsToMeasureAsync(int take, CancellationToken ct);
+
     /// <summary>The files (deleted or not) with a version whose bytes are <paramref name="blobKey"/>.</summary>
     Task<IReadOnlyList<Item>> FilesWithBlobAsync(string blobKey, CancellationToken ct);
 

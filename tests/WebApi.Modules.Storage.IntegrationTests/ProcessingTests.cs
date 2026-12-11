@@ -97,6 +97,11 @@ public sealed class ProcessingTests : IDisposable
         var image = Blob.Create("t/acme/2026/11/image", "", 5, Now, thumbnail: true);
         var unused = Blob.Create("t/acme/2026/11/unused", "", 5, Now, scan: true, thumbnail: true);
         unused.Release();
+        var ready = Blob.Create("t/acme/2026/11/ready", "", 5, Now, thumbnail: true);
+        ready.ThumbnailMade(true);
+        var sized = Blob.Create("t/acme/2026/11/sized", "", 5, Now, thumbnail: true);
+        sized.ThumbnailMade(true);
+        sized.Measured(800, 600);
         var file = Item.CreateFile(root, "a.png", "ana", FileVersion.Create("t/acme/2026/11/image", 5, "image/png", "ana", Now), Now);
         file.AddVersion(FileVersion.Create("t/acme/2026/11/pending", 5, "image/png", "ana", Now), "ana", Now, ScanStatus.Pending);
         await using (var db = _database.For("acme"))
@@ -107,6 +112,8 @@ public sealed class ProcessingTests : IDisposable
             store.Add(pending);
             store.Add(image);
             store.Add(unused);
+            store.Add(ready);
+            store.Add(sized);
             await store.SaveAsync(Ct);
         }
 
@@ -115,6 +122,7 @@ public sealed class ProcessingTests : IDisposable
             var store = new StorageStore(db);
             (await store.BlobsToScanAsync(10, Ct)).Select(b => b.Id).ShouldBe(["t/acme/2026/11/pending"]);
             (await store.BlobsToThumbnailAsync(10, Ct)).Select(b => b.Id).ShouldBe(["t/acme/2026/11/image"]); // the pending one waits for its scan
+            (await store.BlobsToMeasureAsync(10, Ct)).Select(b => b.Id).ShouldBe(["t/acme/2026/11/ready"]); // thumbnail but no size; the pending image is measured with its thumbnail
             (await store.FilesWithBlobAsync("t/acme/2026/11/image", Ct)).Single().Id.ShouldBe(file.Id); // an older version counts too
             (await store.FilesWithBlobAsync("t/acme/2026/11/unused", Ct)).ShouldBeEmpty();
         }
