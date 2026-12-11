@@ -20,6 +20,7 @@ public class ProcessingHandlers
     private readonly IFileScanner _scanner = Substitute.For<IFileScanner>();
     private readonly IThumbnailer _thumbnailer = Substitute.For<IThumbnailer>();
     private readonly IStorageWork _work = Substitute.For<IStorageWork>();
+    private readonly soft.square.net.WebApi.Modules.Storage.UseCases.Images.IImageRenderer _renderer = Substitute.For<soft.square.net.WebApi.Modules.Storage.UseCases.Images.IImageRenderer>();
     private readonly StorageOptions _options = new();
     private readonly Item _root;
 
@@ -110,7 +111,7 @@ public class ProcessingHandlers
         result.Status.ShouldBe(ResultStatus.Conflict);
     }
 
-    private ProcessHandler Processor => new(_f.Store, _f.Stores, _scanner, _thumbnailer, _f.Clock, Options.Create(_options), NullLoggerFactory.Instance);
+    private ProcessHandler Processor => new(_f.Store, _f.Stores, _scanner, _thumbnailer, _f.Clock, Options.Create(_options), NullLoggerFactory.Instance, renderer: _renderer);
 
     [Fact]
     public async Task TheScannersVerdictReachesTheBlobAndItsFiles()
@@ -169,6 +170,50 @@ public class ProcessingHandlers
         result.Value.Thumbnails.ShouldBe(1);
         blob.Thumbnail.ShouldBe(ThumbnailState.Ready);
         await _f.Blobs.Received().CompleteUploadAsync(blob.ThumbnailKey, Arg.Any<string?>(), Arg.Any<IReadOnlyList<string>>(), 2, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ANewImagesSizeIsKeptWithItsThumbnail()
+    {
+        var (_, blob) = FileWithBlob(ScanStatus.Clean);
+        _f.Store.BlobsToThumbnailAsync(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([blob]);
+        _thumbnailer.MakeAsync(Arg.Any<Stream>(), 320, Arg.Any<CancellationToken>()).Returns(new byte[] { 9, 9 });
+        _renderer.MeasureAsync(Arg.Any<Stream>(), Arg.Any<CancellationToken>()).Returns(new soft.square.net.WebApi.Modules.Storage.UseCases.Images.ImageSize(1600, 900));
+
+        var result = await Processor.Handle(new ProcessCommand(), Ct);
+
+        result.Value.Measured.ShouldBe(1);
+        (blob.Width, blob.Height).ShouldBe((1600, 900));
+    }
+
+    [Fact]
+    public async Task ImagesStoredBeforeSizesWereKeptGetThemInTheBackfill()
+    {
+        var (_, blob) = FileWithBlob(ScanStatus.Clean);
+        blob.ThumbnailMade(true);
+        _f.Store.BlobsToMeasureAsync(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([blob]);
+        _renderer.MeasureAsync(Arg.Any<Stream>(), Arg.Any<CancellationToken>()).Returns(new soft.square.net.WebApi.Modules.Storage.UseCases.Images.ImageSize(800, 600));
+
+        var result = await Processor.Handle(new ProcessCommand(), Ct);
+
+        result.Value.Measured.ShouldBe(1);
+        (blob.Width, blob.Height).ShouldBe((800, 600));
+        blob.Thumbnail.ShouldBe(ThumbnailState.Ready);
+    }
+
+    [Fact]
+    public async Task AnImageWhoseSizeCannotBeReadLeavesTheBackfillQueue()
+    {
+        var (_, blob) = FileWithBlob(ScanStatus.Clean);
+        blob.ThumbnailMade(true);
+        _f.Store.BlobsToMeasureAsync(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([blob]);
+        _renderer.MeasureAsync(Arg.Any<Stream>(), Arg.Any<CancellationToken>()).Returns((soft.square.net.WebApi.Modules.Storage.UseCases.Images.ImageSize?)null);
+
+        var result = await Processor.Handle(new ProcessCommand(), Ct);
+
+        result.Value.Measured.ShouldBe(0);
+        blob.Width.ShouldBeNull();
+        blob.Thumbnail.ShouldBe(ThumbnailState.Failed); // no longer matches the backfill query
     }
 
     [Fact]

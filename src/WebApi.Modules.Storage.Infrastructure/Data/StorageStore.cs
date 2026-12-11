@@ -341,6 +341,10 @@ internal sealed class StorageStore(StorageDbContext db) : IStorageStore
         await db.Blobs.Where(b => b.Thumbnail == ThumbnailState.Pending && b.Scan == ScanStatus.Clean && b.References > 0)
             .OrderBy(b => b.CreatedAt).Take(take).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Blob>> BlobsToMeasureAsync(int take, CancellationToken ct) =>
+        await db.Blobs.Where(b => b.Thumbnail == ThumbnailState.Ready && b.Width == null && b.Scan == ScanStatus.Clean && b.References > 0)
+            .OrderBy(b => b.CreatedAt).Take(take).ToListAsync(ct);
+
     public async Task<IReadOnlyList<Item>> FilesWithBlobAsync(string blobKey, CancellationToken ct) =>
         await db.Items.Where(i => i.Kind == ItemKind.File && i.Versions.Any(v => v.BlobKey == blobKey)).ToListAsync(ct);
 
