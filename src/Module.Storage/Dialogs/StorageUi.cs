@@ -15,9 +15,17 @@ internal static class StorageUi
     public static async Task<string> LinkAsync(IHttpClientFactory clients, Guid id, bool inline, int? version = null)
     {
         var link = await Api(clients).GetDownloadLinkAsync(id, version, inline: inline);
-        if (link.Url.IsAbsoluteUri) return link.Url.ToString();
-        var gateway = clients.CreateClient(HttpClientNames.WebApi).BaseAddress;
-        return gateway is null ? link.Url.ToString() : new Uri(gateway, link.Url).ToString();
+        return Absolute(link.Url, clients.CreateClient(HttpClientNames.WebApi).BaseAddress);
+    }
+
+    /// <summary>
+    /// The link as text, still percent-encoded. Never <c>Uri.ToString()</c>: it decodes <c>%22</c> and <c>%20</c>, and a
+    /// presigned S3 link (its file name is in the query) then breaks a CSS <c>url("…")</c>, as in the crop previews.
+    /// </summary>
+    internal static string Absolute(Uri url, Uri? gateway)
+    {
+        if (url.IsAbsoluteUri) return url.AbsoluteUri;
+        return gateway is null ? url.OriginalString : new Uri(gateway, url).AbsoluteUri;
     }
 
     /// <summary>An API failure in the user's words.</summary>

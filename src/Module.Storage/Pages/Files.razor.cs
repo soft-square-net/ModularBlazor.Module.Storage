@@ -770,7 +770,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
             contentType = item.ContentType,
             hasChildren = item.HasSubfolders,
             version = item.Version,
-            thumbnail = item.Withdrawn is null ? item.ThumbnailUrl?.ToString() : null,
+            thumbnail = item.Withdrawn is null ? item.ThumbnailUrl?.OriginalString : null,
             // The withdrawn badge: MudTail shows "type" in the Type column and on tiles, "icon" instead of the file's, "tooltip" on hover.
             icon = item.Withdrawn is null ? null : "eyeOff",
             type = item.Withdrawn is { } w ? WithdrawnText(w) : null,
