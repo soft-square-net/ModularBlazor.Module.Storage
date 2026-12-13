@@ -34,6 +34,9 @@ public partial class StorageConnections : ComponentBase
     private bool _pathStyle = true, _versioning = true, _objectLock;
     private int? _lockDays;
 
+    /// <summary>The wizard's steps, by the number in <c>_step</c> (1-based); the texts are translation keys.</summary>
+    private static readonly string[] StepNames = ["Connection", "Test", "Bucket", "Attach"];
+
     protected override async Task OnInitializedAsync() =>
         await RunAsync(async () => _connections = await Api.ListOwnConnectionsAsync(), page: true);
 
@@ -144,6 +147,9 @@ public partial class StorageConnections : ComponentBase
             var message = ex is StorageApiException { StatusCode: 403 } && page
                 ? L["You may not manage storage connections."].Value
                 : StorageUi.Describe(ex, L);
+            // MinIO's console port answers S3 calls with this; say which address is wanted instead.
+            if (message.Contains("API port", StringComparison.OrdinalIgnoreCase))
+                message += " " + L["That address is the MinIO web console. Use the S3 API address (port 9000 by default): delete this connection and add it again."];
             if (page) _error = message;
             else if (dialog) _dialogError = message;
             else _status = message;
