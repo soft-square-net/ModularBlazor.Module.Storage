@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
 using Microsoft.Extensions.Localization;
+using soft.square.net.ModularBlazor.Abstractions.Users;
 using soft.square.net.Module.Storage.Dialogs;
 using soft.square.net.WebApi.Modules.Storage.Client;
 
@@ -11,6 +12,7 @@ public partial class StorageQuotas : ComponentBase
 {
     [Inject] private IHttpClientFactory HttpClients { get; set; } = default!;
     [Inject] private IStringLocalizerFactory Texts { get; set; } = default!;
+    [Inject] private IUserNameService Names { get; set; } = default!;
 
     private IStringLocalizer? _l;
     private IStringLocalizer L => _l ??= Texts.Create(GetType());
@@ -22,14 +24,33 @@ public partial class StorageQuotas : ComponentBase
     private string? _error, _status, _dialogError;
 
     private double? _amount, _userAmount;
-    private string _unit = "GB", _warn = "80,95", _userId = "";
+    private string _unit = "GB", _warn = "80,95";
+    private string? _userId;
+    private IReadOnlyDictionary<string, string> _names = new Dictionary<string, string>();
     private QuotaMode _mode = QuotaMode.Allocated;
     private bool _borrow;
     private int _keepPercent = 20;
 
     protected override async Task OnInitializedAsync() => await RunAsync(LoadAsync, page: true);
 
-    private async Task LoadAsync() => _tree = await Api.GetQuotaTreeAsync();
+    private async Task LoadAsync()
+    {
+        _tree = await Api.GetQuotaTreeAsync();
+        // Storage only knows the names of people who have used it; ask the platform, so no row shows a user id.
+        _names = await Names.ResolveAsync(_tree.Nodes.Where(n => n.Kind == QuotaKind.User).Select(n => UserIdOf(n.Scope)));
+    }
+
+    private static string UserIdOf(string scope) => scope["user:".Length..];
+
+    private string NameOf(QuotaNodeDto n)
+    {
+        if (n.Kind != QuotaKind.User || n.Scope.Length == 0) return n.Name;
+        var id = UserIdOf(n.Scope);
+        if (_names.TryGetValue(id, out var name)) return name;
+        return n.Name == id ? L["Unknown user"] : n.Name;
+    }
+
+    private void CloseEdit() => _editing = null;
 
     /// <summary>The tenant, then the units depth first, then the units without a limit yet, then people.</summary>
     private IEnumerable<QuotaNodeDto> Rows()
@@ -63,7 +84,7 @@ public partial class StorageQuotas : ComponentBase
     {
         _dialogError = null;
         _editing = node ?? new QuotaNodeDto { Scope = "", Kind = QuotaKind.User, Name = "", WarnAt = "80,95", CanManage = true };
-        _userId = "";
+        _userId = null;
         _mode = _editing.Mode;
         _borrow = _editing.MayBorrow;
         _warn = _editing.WarnAt;
@@ -81,7 +102,8 @@ public partial class StorageQuotas : ComponentBase
     private async Task SaveAsync()
     {
         if (_editing is null) return;
-        var scope = _editing.Scope.Length > 0 ? _editing.Scope : $"user:{_userId.Trim()}";
+        if (_editing.Scope.Length == 0 && string.IsNullOrWhiteSpace(_userId)) { _dialogError = L["Choose a person."]; return; }
+        var scope = _editing.Scope.Length > 0 ? _editing.Scope : $"user:{_userId!.Trim()}";
         await RunAsync(async () =>
         {
             await Api.SetQuotaAsync(new SetQuotaRequest

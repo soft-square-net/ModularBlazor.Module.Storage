@@ -1,4 +1,5 @@
 @page "/files/storage-quotas"
+@using soft.square.net.ModularBlazor.Abstractions.Users
 
 @*
   The quotas tree (storage.quota.manage): the tenant at the top, the units of the organization below it (the ones the
@@ -41,7 +42,7 @@
           {
             <tr class="@(n.OverAllocated ? "st-quota--over" : null)">
               <td style="padding-inline-start:@(Depth(n) * 16)px">
-                @n.Name
+                @NameOf(n)
                 @if (n.OverAllocated) { <span class="st-chip st-chip--warn" title="@L["Its children's limits add up to more than it has."]">@L["Over-allocated"]</span> }
               </td>
               <td>@(n.Limit is { } l ? QuotaFormat.Size(l) : L["No limit"])</td>
@@ -49,7 +50,7 @@
                 @QuotaFormat.Size(n.Used + n.Pending)
                 @if (n.Limit is { } lim && lim > 0)
                 {
-                  <progress class="st-quota-bar st-quota-bar--@QuotaFormat.Tone(n.Level)" max="@lim" value="@Math.Min(lim, n.Used + n.Pending)" aria-label="@n.Name"></progress>
+                  <progress class="st-quota-bar st-quota-bar--@QuotaFormat.Tone(n.Level)" max="@lim" value="@Math.Min(lim, n.Used + n.Pending)" aria-label="@NameOf(n)"></progress>
                   <span class="st-muted">@(100 * (n.Used + n.Pending) / lim)%</span>
                 }
               </td>
@@ -109,31 +110,41 @@
 
   @if (_editing is not null)
   {
-    <div class="st-dialog" role="dialog" aria-label="@L["Quota"]">
+    <div class="st-scrim" @onclick="CloseEdit"></div>
+    <div class="st-modal st-modal--wide st-form" role="dialog" aria-modal="true" aria-labelledby="st-quota-title">
+      <h2 id="st-quota-title" class="mud-typography mud-typography-h6">
+        @(_editing.Scope.Length == 0 ? L["Set a person's limit"] : L["Limit of {0}", NameOf(_editing)])
+      </h2>
       @if (_editing.Scope.Length == 0)
       {
-        <label>@L["User id"] <input class="st-input" @bind="_userId" /></label>
+        <UserField Label="@L["Person"]" Required Placeholder="@L["Type a name…"]" @bind-Value="_userId" />
       }
-      else { <p>@_editing.Name</p> }
-      <label>@L["Limit"] <input class="st-input" type="number" min="0" step="any" @bind="_amount" />
-        <select class="st-input" @bind="_unit"><option value="MB">MB</option><option value="GB">GB</option></select>
-        <span class="st-muted">@L["Empty: no limit."]</span>
+      <label class="st-form__field">@L["Limit"]
+        <span class="st-form__row">
+          <input class="st-input" type="number" min="0" step="any" @bind="_amount" />
+          <select class="st-input" @bind="_unit" aria-label="@L["Unit of size"]"><option value="MB">MB</option><option value="GB">GB</option></select>
+        </span>
+        <span class="st-muted st-small">@L["Empty: no limit."]</span>
       </label>
       @if (_editing.Kind != QuotaKind.User)
       {
-        <label>@L["Mode"]
+        <label class="st-form__field">@L["Mode"]
           <select class="st-input" @bind="_mode">
             <option value="@QuotaMode.Allocated">@L["Allocated: its children's limits add up to at most this"]</option>
             <option value="@QuotaMode.Cap">@L["Cap: only a ceiling, children may overbook"]</option>
           </select>
         </label>
-        <label><input type="checkbox" @bind="_borrow" /> @L["May borrow from its parent's pool"]</label>
-        <label>@L["Default limit of each person in it"] <input class="st-input" type="number" min="0" step="any" @bind="_userAmount" /> @L["GB"]</label>
+        <label class="st-form__check"><input type="checkbox" @bind="_borrow" /> @L["May borrow from its parent's pool"]</label>
+        <label class="st-form__field">@L["Default limit of each person in it"]
+          <span class="st-form__row"><input class="st-input" type="number" min="0" step="any" @bind="_userAmount" /> <span>@L["GB"]</span></span>
+        </label>
       }
-      <label>@L["Warn at (%)"] <input class="st-input" placeholder="80,95" @bind="_warn" /></label>
-      <button type="button" class="st-btn st-btn--primary" disabled="@_busy" @onclick="SaveAsync">@L["Save"]</button>
-      <button type="button" class="st-btn" @onclick="() => _editing = null">@L["Cancel"]</button>
+      <label class="st-form__field">@L["Warn at (%)"] <input class="st-input" dir="ltr" placeholder="80,95" @bind="_warn" /></label>
       @if (_dialogError is not null) { <p class="st-error" role="alert">@_dialogError</p> }
+      <div class="st-modal__buttons">
+        <button type="button" class="st-btn" @onclick="CloseEdit">@L["Cancel"]</button>
+        <button type="button" class="st-btn st-btn--primary" disabled="@_busy" @onclick="SaveAsync">@L["Save"]</button>
+      </div>
     </div>
   }
 
