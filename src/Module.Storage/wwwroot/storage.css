@@ -181,6 +181,9 @@
 /* A form in a modal: one field a line, label above its control. */
 .st-dialog-form { display: flex; flex-direction: column; gap: 14px; inline-size: min(520px, calc(100vw - 32px)); max-block-size: calc(100vh - 48px); overflow: auto; }
 .st-dialog-form h2, .st-dialog-form .st-modal__buttons { margin: 0; }
+/* Under the host's module dialogs (1300), so the people picker that "Browse…" opens is on top; over the drawers (1200). */
+.st-scrim.st-scrim--form { z-index: 1250; }
+.st-modal.st-dialog-form { z-index: 1251; }
 .st-dialog-form__field { display: flex; flex-direction: column; gap: 4px; }
 .st-dialog-form__row { display: flex; align-items: center; gap: 8px; }
 .st-dialog-form__row input { flex: 1; min-inline-size: 0; }

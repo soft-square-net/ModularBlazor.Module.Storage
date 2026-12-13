@@ -110,7 +110,7 @@
 
   @if (_editing is not null)
   {
-    <div class="st-scrim" @onclick="CloseEdit"></div>
+    <div class="st-scrim st-scrim--form" @onclick="CloseEdit"></div>
     <div class="st-modal st-modal--wide st-dialog-form" role="dialog" aria-modal="true" aria-labelledby="st-quota-title">
       <h2 id="st-quota-title" class="mud-typography mud-typography-h6">
         @(_editing.Scope.Length == 0 ? L["Set a person's limit"] : L["Limit of {0}", NameOf(_editing)])
