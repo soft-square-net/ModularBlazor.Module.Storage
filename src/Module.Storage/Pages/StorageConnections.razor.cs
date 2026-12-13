@@ -11,6 +11,7 @@ public partial class StorageConnections : ComponentBase
 {
     [Inject] private IHttpClientFactory HttpClients { get; set; } = default!;
     [Inject] private IStringLocalizerFactory Texts { get; set; } = default!;
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
 
     private IStringLocalizer? _l;
     private IStringLocalizer L => _l ??= Texts.Create(GetType());
@@ -36,6 +37,32 @@ public partial class StorageConnections : ComponentBase
 
     /// <summary>The wizard's steps, by the number in <c>_step</c> (1-based); the texts are translation keys.</summary>
     private static readonly string[] StepNames = ["Connection", "Test", "Bucket", "Attach"];
+
+    private bool IsAws => (_existing?.Provider.ToString() ?? _provider.ToString()) == nameof(ConnectionProvider.AwsS3);
+
+    /// <summary>The bucket CORS rule that lets pages of this site read files straight from the bucket.</summary>
+    private string CorsRule => $$"""
+        [
+          {
+            "AllowedOrigins": ["{{new Uri(Navigation.BaseUri).GetLeftPart(UriPartial.Authority)}}"],
+            "AllowedMethods": ["GET", "HEAD"],
+            "AllowedHeaders": ["*"]
+          }
+        ]
+        """;
+
+    /// <summary>The host of the bucket's download links: what another organisation's import must be allowed to fetch from.</summary>
+    private string BucketHost
+    {
+        get
+        {
+            var publicUrl = _existing?.PublicUrl ?? Blank(_publicUrl);
+            if (publicUrl is not null && Uri.TryCreate(publicUrl, UriKind.Absolute, out var uri)) return uri.Authority;
+            var region = _existing?.Region ?? Blank(_region) ?? "us-east-1";
+            // A bucket name with dots is addressed by path: the certificate covers one label only.
+            return _bucket!.Contains('.') ? $"s3.{region}.amazonaws.com" : $"{_bucket}.s3.{region}.amazonaws.com";
+        }
+    }
 
     protected override async Task OnInitializedAsync() =>
         await RunAsync(async () => _connections = await Api.ListOwnConnectionsAsync(), page: true);

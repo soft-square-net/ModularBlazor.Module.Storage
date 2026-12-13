@@ -217,6 +217,16 @@
           </label>
           <label class="st-field">@L["Folder inside the bucket (optional)"] <input class="st-input" dir="ltr" @bind="_prefix" /></label>
         </div>
+        @if (IsAws)
+        {
+          <section class="st-aws" aria-label="@L["Amazon S3 setup"]">
+            <h3>@L["Two more steps in Amazon S3"]</h3>
+            <p><strong>@L["1. Let this site read the bucket (CORS)."]</strong> @L["Without it the image editor and other viewers cannot open the files. In the AWS console open the bucket \"{0}\", then Permissions, Cross-origin resource sharing (CORS), Edit, and add this rule. Keep any rules already there.", _bucket!]</p>
+            <pre class="st-aws__code" dir="ltr">@CorsRule</pre>
+            <p><strong>@L["2. Only if another organisation takes files from this bucket, such as a Central Archive."]</strong> @L["Ask the platform operator to add this address to Storage:Exchange:AllowedHosts and restart, or its deposits are refused."]</p>
+            <pre class="st-aws__code" dir="ltr">@BucketHost</pre>
+          </section>
+        }
       }
 
       @if (_dialogError is not null) { <p class="st-error" role="alert">@_dialogError</p> }
