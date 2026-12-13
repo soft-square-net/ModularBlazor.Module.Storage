@@ -227,3 +227,8 @@
 .st-probe__item--ok { border-inline-start-color: var(--mud-palette-success); }
 .st-probe__item--failed { border-inline-start-color: var(--mud-palette-error); }
 .st-probe__status { color: var(--mud-palette-text-secondary); margin-inline: 4px; }
+
+/* What is left to do in AWS, on the wizard's last step. */
+.st-aws { display: flex; flex-direction: column; gap: 8px; margin-block-start: 16px; padding: 12px 16px; border: 1px solid var(--mud-palette-lines-default); border-radius: 8px; }
+.st-aws h3, .st-aws p { margin: 0; }
+.st-aws__code { margin: 0; padding: 8px 12px; overflow: auto; text-align: left; user-select: all; background: var(--mud-palette-background-gray); border-radius: 6px; }
