@@ -111,7 +111,7 @@
   @if (_editing is not null)
   {
     <div class="st-scrim" @onclick="CloseEdit"></div>
-    <div class="st-modal st-modal--wide st-form" role="dialog" aria-modal="true" aria-labelledby="st-quota-title">
+    <div class="st-modal st-modal--wide st-dialog-form" role="dialog" aria-modal="true" aria-labelledby="st-quota-title">
       <h2 id="st-quota-title" class="mud-typography mud-typography-h6">
         @(_editing.Scope.Length == 0 ? L["Set a person's limit"] : L["Limit of {0}", NameOf(_editing)])
       </h2>
@@ -119,8 +119,8 @@
       {
         <UserField Label="@L["Person"]" Required Placeholder="@L["Type a name…"]" @bind-Value="_userId" />
       }
-      <label class="st-form__field">@L["Limit"]
-        <span class="st-form__row">
+      <label class="st-dialog-form__field">@L["Limit"]
+        <span class="st-dialog-form__row">
           <input class="st-input" type="number" min="0" step="any" @bind="_amount" />
           <select class="st-input" @bind="_unit" aria-label="@L["Unit of size"]"><option value="MB">MB</option><option value="GB">GB</option></select>
         </span>
@@ -128,18 +128,18 @@
       </label>
       @if (_editing.Kind != QuotaKind.User)
       {
-        <label class="st-form__field">@L["Mode"]
+        <label class="st-dialog-form__field">@L["Mode"]
           <select class="st-input" @bind="_mode">
             <option value="@QuotaMode.Allocated">@L["Allocated: its children's limits add up to at most this"]</option>
             <option value="@QuotaMode.Cap">@L["Cap: only a ceiling, children may overbook"]</option>
           </select>
         </label>
-        <label class="st-form__check"><input type="checkbox" @bind="_borrow" /> @L["May borrow from its parent's pool"]</label>
-        <label class="st-form__field">@L["Default limit of each person in it"]
-          <span class="st-form__row"><input class="st-input" type="number" min="0" step="any" @bind="_userAmount" /> <span>@L["GB"]</span></span>
+        <label class="st-dialog-form__check"><input type="checkbox" @bind="_borrow" /> @L["May borrow from its parent's pool"]</label>
+        <label class="st-dialog-form__field">@L["Default limit of each person in it"]
+          <span class="st-dialog-form__row"><input class="st-input" type="number" min="0" step="any" @bind="_userAmount" /> <span>@L["GB"]</span></span>
         </label>
       }
-      <label class="st-form__field">@L["Warn at (%)"] <input class="st-input" dir="ltr" placeholder="80,95" @bind="_warn" /></label>
+      <label class="st-dialog-form__field">@L["Warn at (%)"] <input class="st-input" dir="ltr" placeholder="80,95" @bind="_warn" /></label>
       @if (_dialogError is not null) { <p class="st-error" role="alert">@_dialogError</p> }
       <div class="st-modal__buttons">
         <button type="button" class="st-btn" @onclick="CloseEdit">@L["Cancel"]</button>
