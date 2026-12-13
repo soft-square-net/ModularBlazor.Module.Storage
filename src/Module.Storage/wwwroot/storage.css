@@ -188,3 +188,42 @@
 .st-dialog-form__row { display: flex; align-items: center; gap: 8px; }
 .st-dialog-form__row input { flex: 1; min-inline-size: 0; }
 .st-dialog-form__check { display: flex; align-items: center; gap: 8px; }
+
+/* My storage connections: the page grows with the wizard instead of being held to the window's height. */
+.st-connections { height: auto; }
+.st-connections__add { align-self: flex-start; }
+.st-card { display: flex; flex-direction: column; gap: 12px; inline-size: 100%; max-inline-size: 640px; box-sizing: border-box; margin-block-start: 8px;
+  padding: 20px 24px; border: 1px solid var(--mud-palette-lines-default); border-radius: var(--mud-default-borderradius, 8px); background: var(--mud-palette-surface); }
+.st-card p { margin: 0; }
+.st-card--danger { border-color: var(--mud-palette-error); }
+.st-card__actions { display: flex; flex-wrap: wrap; gap: 8px; padding-block-start: 12px; border-block-start: 1px solid var(--mud-palette-lines-default); }
+.st-card__close { margin-inline-start: auto; }
+.st-card .st-input { inline-size: 100%; box-sizing: border-box; min-block-size: 38px; }
+.st-card .st-field { gap: 4px; }
+.st-card .st-error { padding: 10px 12px; }
+.st-card .st-check { align-items: center; }
+.st-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; align-items: start; }
+.st-form__wide { grid-column: 1 / -1; }
+.st-more > summary { cursor: pointer; margin-block-end: 8px; color: var(--mud-palette-primary); }
+.st-more > .st-btn { margin-block-start: 12px; }
+.st-more .st-more { margin-block-start: 12px; }
+
+/* The wizard's step indicator: numbered dots joined by a line, the current one filled. */
+.st-steps { display: flex; list-style: none; margin: 0 0 8px; padding: 0; }
+.st-steps__item { flex: 1 1 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-inline-size: 0; text-align: center;
+  font-size: .8rem; color: var(--mud-palette-text-secondary); }
+.st-steps__item:not(:first-child)::before { content: ""; position: absolute; inset-block-start: 14px; inset-inline-start: calc(-50% + 20px); inset-inline-end: calc(50% + 20px);
+  block-size: 2px; background: var(--mud-palette-lines-default); }
+.st-steps__item.is-done::before, .st-steps__item.is-current::before { background: var(--mud-palette-primary); }
+.st-steps__dot { display: grid; place-items: center; inline-size: 30px; block-size: 30px; box-sizing: border-box; border-radius: 50%; font-weight: 600;
+  border: 2px solid var(--mud-palette-lines-default); }
+.st-steps__item.is-done .st-steps__dot { border-color: var(--mud-palette-primary); color: var(--mud-palette-primary); }
+.st-steps__item.is-current .st-steps__dot { border-color: var(--mud-palette-primary); background: var(--mud-palette-primary); color: var(--mud-palette-primary-text, #fff); }
+.st-steps__item.is-current .st-steps__name { color: var(--mud-palette-text-primary); font-weight: 600; }
+
+/* What a connection test or a bucket creation did, one line per step. */
+.st-probe { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: .875rem; }
+.st-probe__item { padding: 6px 10px; border-radius: 4px; border-inline-start: 3px solid var(--mud-palette-lines-default); background: var(--mud-palette-background-gray, transparent); overflow-wrap: anywhere; }
+.st-probe__item--ok { border-inline-start-color: var(--mud-palette-success); }
+.st-probe__item--failed { border-inline-start-color: var(--mud-palette-error); }
+.st-probe__status { color: var(--mud-palette-text-secondary); margin-inline: 4px; }
