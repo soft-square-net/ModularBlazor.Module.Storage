@@ -563,5 +563,8 @@
   "InProgress": "قيد الاستعادة",
   "Ready": "جاهزة",
   "Expired": "منتهية",
-  "Failed": "فشلت"
+  "Failed": "فشلت",
+  "The S3 API address (MinIO listens on port 9000 by default), not the web console.": "عنوان واجهة S3 البرمجية (يستمع MinIO افتراضيًا على المنفذ 9000)، وليس لوحة التحكم على الويب.",
+  "The address of the S3 API.": "عنوان واجهة S3 البرمجية.",
+  "That address is the MinIO web console. Use the S3 API address (port 9000 by default): delete this connection and add it again.": "هذا عنوان لوحة تحكم MinIO على الويب. استخدم عنوان واجهة S3 البرمجية (المنفذ 9000 افتراضيًا): احذف هذا الاتصال ثم أضفه من جديد."
 }
