@@ -24,10 +24,12 @@ public sealed class WopiEditing
 
     public WopiEditing()
     {
-        _root = _f.Put(Root(Allow(PrincipalKind.User, "ana", StorageRights.Modify), Allow(PrincipalKind.User, "reader", StorageRights.ReadAndExecute)));
+        _root = _f.Put(Root(Allow(PrincipalKind.User, "ana", StorageRights.Modify), Allow(PrincipalKind.User, "reader", StorageRights.ReadAndExecute),
+            Allow(PrincipalKind.User, "ben", StorageRights.Modify)));
         _file = _f.Put(File(_root, "report.docx"));
         _f.Scopes.UserHasPermissionAsync(Arg.Any<string>(), StoragePermissions.Access, Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>()).Returns(true);
         _tickets.Unprotect("ana").Returns(new OfficeTicket("acme", _file.Id, "ana", "Ana", "s1", "https://app.example.com"));
+        _tickets.Unprotect("ben").Returns(new OfficeTicket("acme", _file.Id, "ben", "Ben", "s3", "https://app.example.com"));
         _tickets.Unprotect("reader").Returns(new OfficeTicket("acme", _file.Id, "reader", "Reader", "s2", null));
         _tickets.WopiSource("acme", Arg.Any<Guid>()).Returns(call => new Uri($"http://gateway/api/storage/wopi/acme/files/{call.ArgAt<Guid>(1)}"));
         _tickets.Protect(Arg.Any<OfficeTicket>(), Arg.Any<TimeSpan>()).Returns("new/token");
@@ -111,6 +113,20 @@ public sealed class WopiEditing
         (await LockAsync(WopiLockOperation.Unlock, "L3")).Granted.ShouldBeTrue();
         _lock.ShouldBeNull();
         (await LockAsync(WopiLockOperation.GetLock, null)).Lock.ShouldBe("");
+    }
+
+    [Fact]
+    public async Task PeopleEditingTogetherShareTheLockAndEachMaySave()
+    {
+        // The editor runs one session per file and uses one lock id for it, whoever's token a call carries.
+        (await LockAsync(WopiLockOperation.Lock, "L1")).Granted.ShouldBeTrue();
+        (await LockAsync(WopiLockOperation.Lock, "L1", token: "ben")).Granted.ShouldBeTrue();
+
+        (await SaveAsync("L1", autosave: true)).Value.Outcome.ShouldBe(WopiSaveOutcome.Saved);
+        (await SaveAsync("L1", autosave: true, length: 30, token: "ben")).Value.Outcome.ShouldBe(WopiSaveOutcome.Saved);
+
+        _file.Versions.Count.ShouldBe(2);          // one working version for the session
+        _file.Current!.CreatedBy.ShouldBe("ben");  // in the name of whoever saved last
     }
 
     [Fact]
