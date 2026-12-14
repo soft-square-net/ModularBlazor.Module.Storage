@@ -30,7 +30,8 @@ public static class PlaceDeny
     ];
 
     /// <summary>Storage's commands that change the open folder; refused in a provider's folder.</summary>
-    public static readonly string[] OnFolder = ["newFolder", "upload", "paste", "moveTo", "copyTo", "security", "restore", "emptyBin"];
+    public static readonly string[] OnFolder =
+        ["newFolder", "upload", "paste", "moveTo", "copyTo", "security", "restore", "emptyBin", .. Documents.BlankDocuments.MenuIds];
 
     /// <summary>The built-in commands a provider answers itself: hidden on a row unless the row lists them.</summary>
     public static readonly string[] Answered = ["open", "download"];

@@ -60,15 +60,16 @@ internal static class SaveFile
 
     /// <summary>
     /// Uploads the bytes into the folder under the name, chunk by chunk. <paramref name="replace"/> false refuses a taken
-    /// name (409, before any byte is sent); true makes the file there a new version of it. An upload that fails is cancelled.
+    /// name (409, before any byte is sent); true makes the file there a new version of it; <paramref name="conflict"/>, when
+    /// given, decides instead (keep both: the new file gets a number). An upload that fails is cancelled.
     /// </summary>
     public static async Task<ItemDto> UploadAsync(StorageClient api, Guid folderId, string name, string? contentType, byte[] bytes,
-        bool replace, CancellationToken ct = default)
+        bool replace, CancellationToken ct = default, NameConflict? conflict = null)
     {
         var upload = await api.StartUploadAsync(new StartUploadCommand
         {
             FolderId = folderId, Name = name, Size = bytes.Length, ContentType = contentType,
-            Conflict = replace ? NameConflict.Replace : NameConflict.Fail,
+            Conflict = conflict ?? (replace ? NameConflict.Replace : NameConflict.Fail),
         }, ct);
         try
         {

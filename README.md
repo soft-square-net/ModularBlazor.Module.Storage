@@ -350,6 +350,10 @@ Only what the engine's discovery also lists is offered.
    (`Host_PostmessageReady`), so Collabora hands **Save As** to it (`UI_SaveAs`); the page asks for the name and sends
    `Action_SaveAs`, the editor writes the new file (PutRelativeFile) and continues with it, and the page follows the new
    name (and a rename's). `UI_Close` closes the editor.
+6. **New** → Word document, Excel workbook, PowerPoint presentation (offered for the types the editor reports, where the
+   user may add files): the page asks for a name, builds an empty file (right to left in a right-to-left language) and
+   uploads it as any upload, so the folder's access list, the quotas, versions and the virus check apply; a taken name
+   gets a number. The new file then opens in the editor.
 
 **Editing together.** Everyone who opens a file gets the same editor address for it (WOPISrc), so the editor puts them
 in one session: each sees the others' changes as they type, and the session holds one lock. Each save is checked with the
