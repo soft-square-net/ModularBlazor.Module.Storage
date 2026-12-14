@@ -342,6 +342,12 @@ edits its type), otherwise **read-only**.
    `Action_SaveAs`, the editor writes the new file (PutRelativeFile) and continues with it, and the page follows the new
    name (and a rename's). `UI_Close` closes the editor.
 
+**Editing together.** Everyone who opens a file gets the same editor address for it (WOPISrc), so the editor puts them
+in one session: each sees the others' changes as they type, and the session holds one lock. Each save is checked with the
+rights of the person whose token carries it, and the version is written, and charged, in that person's name, so a shared
+editing version names whoever saved it last. With more than one Collabora instance, route requests by `WOPISrc` so one
+file always reaches the same instance.
+
 | Setting (`Storage:Office:`) | Default | What it does |
 | --- | --- | --- |
 | `Url` | empty (off) | The editor as browsers reach it, e.g. `https://office.example.com` |
