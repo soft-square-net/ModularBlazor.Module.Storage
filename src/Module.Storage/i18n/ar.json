@@ -579,5 +579,13 @@
   "1. Let this site read the bucket (CORS).": "1. اسمح لهذا الموقع بقراءة الحاوية (CORS).",
   "Without it the image editor and other viewers cannot open the files. In the AWS console open the bucket \"{0}\", then Permissions, Cross-origin resource sharing (CORS), Edit, and add this rule. Keep any rules already there.": "بدونها لا يستطيع محرر الصور وسائر العارضات فتح الملفات. في لوحة AWS افتح الحاوية \"{0}\"، ثم Permissions، ثم Cross-origin resource sharing (CORS)، ثم Edit، وأضف هذه القاعدة. أبقِ القواعد الموجودة.",
   "2. Only if another organisation takes files from this bucket, such as a Central Archive.": "2. فقط إن كانت مؤسسة أخرى تأخذ ملفات من هذه الحاوية، مثل الأرشيف المركزي.",
-  "Ask the platform operator to add this address to Storage:Exchange:AllowedHosts and restart, or its deposits are refused.": "اطلب من مشغّل المنصة إضافة هذا العنوان إلى Storage:Exchange:AllowedHosts ثم إعادة التشغيل، وإلا رُفضت إيداعاته."
+  "Ask the platform operator to add this address to Storage:Exchange:AllowedHosts and restart, or its deposits are refused.": "اطلب من مشغّل المنصة إضافة هذا العنوان إلى Storage:Exchange:AllowedHosts ثم إعادة التشغيل، وإلا رُفضت إيداعاته.",
+  "Word document": "مستند Word",
+  "Excel workbook": "مصنف Excel",
+  "PowerPoint presentation": "عرض PowerPoint تقديمي",
+  "New document": "مستند جديد",
+  "New spreadsheet": "جدول بيانات جديد",
+  "New presentation": "عرض تقديمي جديد",
+  "Create": "إنشاء",
+  "This name cannot be used.": "لا يمكن استخدام هذا الاسم."
 }

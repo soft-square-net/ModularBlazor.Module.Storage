@@ -49,8 +49,8 @@ public partial class Files
 #pragma warning restore CS0618
         try { _searches = Dialogs.FindProviders(StorageExtensions.Search); }
         catch (Exception) { _searches = []; }
-        var office = await OfficeExtensionsAsync();
-        _openWith = new OpenWithCatalog(HostFileHandlers.All(Services), fileActions, office);
+        _officeExtensions = await OfficeExtensionsAsync();
+        _openWith = new OpenWithCatalog(HostFileHandlers.All(Services), fileActions, _officeExtensions);
         try
         {
             _detailLookups = (await Lookups.CatalogAsync())

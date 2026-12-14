@@ -23,17 +23,20 @@ using soft.square.net.ModularBlazor.Abstractions.Files;
 [assembly: FileHandler(StorageFileHandlers.OfficeView, "Open in the office editor", StorageFileHandlers.OfficeDialog,
     Verb = OpenWithVerbs.View, Extensions = new[]
     {
-        ".odt", ".ott", ".doc", ".docx", ".docm", ".dot", ".dotx", ".rtf", ".txt",
-        ".ods", ".ots", ".xls", ".xlsx", ".xlsm", ".csv",
-        ".odp", ".otp", ".ppt", ".pptx", ".pps", ".ppsx", ".odg",
+        ".odt", ".ott", ".fodt", ".doc", ".docx", ".docm", ".dot", ".dotx", ".dotm", ".rtf", ".txt",
+        ".ods", ".ots", ".fods", ".xls", ".xlsx", ".xlsm", ".xlsb", ".xltx", ".xltm", ".csv", ".tsv",
+        ".odp", ".otp", ".fodp", ".ppt", ".pptx", ".pptm", ".potx", ".potm", ".pps", ".ppsx", ".odg",
+        // Shown only, never edited: formats nothing in a browser opens. Not ".key" or ".pub" (mostly PEM keys), and not
+        // ".pdf", which the browser's own viewer shows.
+        ".vsd", ".vsdx", ".wpd", ".wps", ".pages", ".numbers",
     },
     Permissions = new[] { StorageFileHandlers.AccessPermission, StorageFileHandlers.AdminPermission }, Icon = "file", Priority = 100)]
 [assembly: FileHandler(StorageFileHandlers.OfficeEdit, "Edit in the office editor", StorageFileHandlers.OfficeDialog,
     Verb = OpenWithVerbs.Edit, Extensions = new[]
     {
-        ".odt", ".ott", ".doc", ".docx", ".docm", ".dot", ".dotx", ".rtf", ".txt",
-        ".ods", ".ots", ".xls", ".xlsx", ".xlsm", ".csv",
-        ".odp", ".otp", ".ppt", ".pptx", ".pps", ".ppsx", ".odg",
+        ".odt", ".ott", ".fodt", ".doc", ".docx", ".docm", ".dot", ".dotx", ".dotm", ".rtf", ".txt",
+        ".ods", ".ots", ".fods", ".xls", ".xlsx", ".xlsm", ".xlsb", ".xltx", ".xltm", ".csv", ".tsv",
+        ".odp", ".otp", ".fodp", ".ppt", ".pptx", ".pptm", ".potx", ".potm", ".pps", ".ppsx", ".odg",
     },
     Permissions = new[] { StorageFileHandlers.AccessPermission, StorageFileHandlers.AdminPermission }, Icon = "edit", Priority = 100)]
 

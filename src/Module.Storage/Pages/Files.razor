@@ -249,6 +249,25 @@
                   Describe="Describe" OnClose="CloseSecurity" OnChanged="SecurityChangedAsync" />
 }
 
+@if (_naming is { } naming)
+{
+  <div class="st-scrim st-scrim--top" @onclick="CancelNaming"></div>
+  <div class="st-modal st-modal--top" role="dialog" aria-modal="true" aria-labelledby="st-naming-title">
+    <h2 id="st-naming-title" class="mud-typography mud-typography-h6">@L[naming.Kind.Title]</h2>
+    <form @onsubmit="CreateNamed">
+      <label class="st-field">@L["Name"] <input class="st-input" @bind="naming.Name" @bind:event="oninput" autofocus dir="auto" /></label>
+      @if (naming.Error is not null)
+      {
+        <p class="st-error" role="alert">@naming.Error</p>
+      }
+      <div class="st-modal__buttons">
+        <button type="submit" class="st-btn st-btn--primary">@L["Create"]</button>
+        <button type="button" class="st-btn" @onclick="CancelNaming">@L["Cancel"]</button>
+      </div>
+    </form>
+  </div>
+}
+
 @if (_confirm is { } confirm)
 {
   <div class="st-scrim st-scrim--top" @onclick="() => Answer(false)"></div>

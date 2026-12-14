@@ -173,6 +173,28 @@ public sealed class OpenWithTests
     }
 
     [Fact]
+    public void The_office_editor_edits_no_more_than_it_shows_and_leaves_pdf_and_keys_alone()
+    {
+        static HashSet<string> Extensions(string id) => typeof(StorageFileHandlers).Assembly.GetCustomAttributesData()
+            .Where(a => a.AttributeType.Name == "FileHandlerAttribute" && (string?)a.ConstructorArguments[0].Value == id)
+            .SelectMany(a => (IEnumerable<System.Reflection.CustomAttributeTypedArgument>)a.NamedArguments.Single(n => n.MemberName == "Extensions").TypedValue.Value!)
+            .Select(v => (string)v.Value!).ToHashSet();
+
+        var view = Extensions(StorageFileHandlers.OfficeView);
+        var edit = Extensions(StorageFileHandlers.OfficeEdit);
+        edit.ShouldBeSubsetOf(view);
+        foreach (var type in new[] { ".docx", ".xlsx", ".pptx", ".doc", ".xls", ".ppt", ".odt", ".ods", ".odp", ".csv", ".tsv", ".pptm", ".xlsb" })
+            edit.ShouldContain(type);
+        foreach (var type in new[] { ".vsdx", ".wpd", ".pages", ".numbers" })
+        {
+            view.ShouldContain(type);
+            edit.ShouldNotContain(type);
+        }
+        view.ShouldNotContain(".pdf");
+        view.ShouldNotContain(".key");
+    }
+
+    [Fact]
     public void The_registry_is_read_by_name_through_JSON()
     {
         var platform = new PlatformHandler("Module.Media:describe", "Describe", "Module.Media/describe", "describe", ["image/*"], [".heic"],

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
 using Microsoft.Extensions.Localization;
 using Microsoft.JSInterop;
 using soft.square.net.Module.Storage.Dialogs;
+using soft.square.net.Module.Storage.Documents;
 using soft.square.net.Module.Storage.OpenWith;
 using soft.square.net.ModularBlazor.Abstractions.MudTail;
 using soft.square.net.WebApi.Modules.Storage.Client;
@@ -83,6 +84,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
                     new { id = "versions", label = L["Previous versions"].Value, icon = "clock", single = true },
                     new { id = "emptyBin", label = L["Empty recycle bin"].Value, icon = "delete" },
                 }.Concat(OpenWithMenuItems()).Concat(PlaceMenuItems()).ToArray(),
+                newItems = NewDocumentMenuItems().ToArray(),
             };
             _explorer = await runtime.InvokeAsync<IJSObjectReference>("create", "explorer", _host, options, _self);
             _created.TrySetResult(_explorer);
@@ -201,7 +203,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         var name = L["Recycle bin"].Value;
         return new
         {
-            folder = new { id = BinId, name, kind = "folder", @virtual = true, deny = new[] { "newFolder", "upload", "paste", "moveTo", "copyTo" }.Concat(OpenWithIds).ToArray() },
+            folder = new { id = BinId, name, kind = "folder", @virtual = true, deny = new[] { "newFolder", "upload", "paste", "moveTo", "copyTo" }.Concat(BlankDocuments.MenuIds).Concat(OpenWithIds).ToArray() },
             path = new[] { new { id = BinId, name } },
             items = bin.Where(d => string.IsNullOrEmpty(search) || d.Item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase))
                 .Select(d => new
@@ -227,7 +229,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         var name = L["Shared with me"].Value;
         return new
         {
-            folder = new { id = SharedId, name, kind = "folder", @virtual = true, deny = new[] { "newFolder", "upload", "paste", "moveTo", "copyTo", "restore", "emptyBin" } },
+            folder = new { id = SharedId, name, kind = "folder", @virtual = true, deny = new[] { "newFolder", "upload", "paste", "moveTo", "copyTo", "restore", "emptyBin" }.Concat(BlankDocuments.MenuIds).ToArray() },
             path = new[] { new { id = SharedId, name } },
             items = shared.Where(s => string.IsNullOrEmpty(search) || s.Item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase))
                 .Select(s => ToItem(s.Item, 0, null)).ToList(),
@@ -349,6 +351,8 @@ public partial class Files : ComponentBase, IAsyncDisposable
                 });
                 return new { refresh = true, select = new[] { created.Id.ToString() } };
             }
+            case var created when BlankDocuments.Kinds.FirstOrDefault(k => k.MenuId == created) is { } kind:
+                return folder is null ? false : await NewDocumentAsync(kind, folder.Id);
             case "paste":
                 if (folder is null) return false;
                 return await TransferAsync(items, folder.Id, copy: Text(request, "mode") != "cut");
@@ -845,7 +849,11 @@ public partial class Files : ComponentBase, IAsyncDisposable
         var deny = new List<string>(BinOnly);
         if (!Has(rights, Rights.ReadPermissions)) deny.Add("security");
         if (!Has(rights, Rights.CreateFolders)) deny.Add("newFolder");
-        if (!Has(rights, Rights.CreateFiles)) deny.Add("upload");
+        if (!Has(rights, Rights.CreateFiles))
+        {
+            deny.Add("upload");
+            deny.AddRange(BlankDocuments.MenuIds);
+        }
         if (!Has(rights, Rights.CreateFiles) && !Has(rights, Rights.CreateFolders)) deny.AddRange(["paste", "moveTo", "copyTo"]);
         return [.. deny];
     }

@@ -313,10 +313,19 @@ never hands those bytes out again, while keeping them.
 
 ## Office editor
 
-Office documents (Word, Excel, PowerPoint, OpenDocument, PDF: whatever the engine's discovery lists) open in
-**Collabora Online** in the Explorer, over **WOPI**: Storage is the WOPI host, so the access lists, versions, virus scan
-and quota stay the only rules. A document opens **for editing** when the user has Write data on it (and the engine
-edits its type), otherwise **read-only**.
+Office documents open in **Collabora Online** in the Explorer, over **WOPI**: Storage is the WOPI host, so the access
+lists, versions, virus scan and quota stay the only rules. A document opens **for editing** when the user has Write data
+on it (and the engine edits its type), otherwise **read-only**.
+
+| Types | How they open |
+| --- | --- |
+| Word, Excel, PowerPoint and their templates and macro variants (`.docx .dotx .docm .xlsx .xlsb .pptx .potx` …), OpenDocument (`.odt .ods .odp .odg`, flat `.fodt .fods .fodp`) | edited |
+| Older binary Office (`.doc .xls .ppt`), `.rtf` | edited and saved in the same format (no conversion on open); a feature the old format cannot hold is lost |
+| Text and tables (`.txt .csv .tsv`) | edited and saved as text: the editor asks how to read a table first, and formatting is not kept |
+| Visio, WordPerfect, Works, Apple Pages and Numbers (`.vsd .vsdx .wpd .wps .pages .numbers`) | read-only |
+| `.pdf` | not in the editor: the browser's own viewer |
+
+Only what the engine's discovery also lists is offered.
 
 1. The Explorer asks `GET /office/capabilities` which extensions the editor opens; "Open" on one of them opens the
    office editor's window (the `Module.Storage/office` dialog, Storage's "open with" handler for documents), which asks
@@ -341,10 +350,20 @@ edits its type), otherwise **read-only**.
    (`Host_PostmessageReady`), so Collabora hands **Save As** to it (`UI_SaveAs`); the page asks for the name and sends
    `Action_SaveAs`, the editor writes the new file (PutRelativeFile) and continues with it, and the page follows the new
    name (and a rename's). `UI_Close` closes the editor.
-6. A frame says nothing of an editor that cannot be reached (and the API still answers, from its cached discovery), so
+6. **New** → Word document, Excel workbook, PowerPoint presentation (offered for the types the editor reports, where the
+   user may add files): the page asks for a name, builds an empty file (right to left in a right-to-left language) and
+   uploads it as any upload, so the folder's access list, the quotas, versions and the virus check apply; a taken name
+   gets a number. The new file then opens in the editor.
+7. A frame says nothing of an editor that cannot be reached (and the API still answers, from its cached discovery), so
    the window watches the editor's `App_LoadingStatus`: with no `Frame_Ready` within 45 seconds, or no
    `Document_Loaded` 2 minutes after it, it shows a message with **Retry** (a new session) and **Download**. The frame
    keeps loading behind the message, which goes away if the editor answers late.
+
+**Editing together.** Everyone who opens a file gets the same editor address for it (WOPISrc), so the editor puts them
+in one session: each sees the others' changes as they type, and the session holds one lock. Each save is checked with the
+rights of the person whose token carries it, and the version is written, and charged, in that person's name, so a shared
+editing version names whoever saved it last. With more than one Collabora instance, route requests by `WOPISrc` so one
+file always reaches the same instance.
 
 | Setting (`Storage:Office:`) | Default | What it does |
 | --- | --- | --- |
