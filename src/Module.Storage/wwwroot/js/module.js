@@ -21,6 +21,8 @@ function connect(frame, origin, dotnet) {
     switch (message?.MessageId) {
       case 'App_LoadingStatus':
         if (values.Status === 'Frame_Ready' || values.Status === 'Document_Loaded') post('Host_PostmessageReady');
+        // The window's load timeout follows these.
+        if (typeof values.Status === 'string') call('OnOfficeLoading', values.Status);
         break;
       case 'UI_SaveAs':
         call('OnOfficeSaveAs', typeof values.format === 'string' ? values.format : null);

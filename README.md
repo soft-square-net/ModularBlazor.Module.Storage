@@ -354,6 +354,10 @@ Only what the engine's discovery also lists is offered.
    user may add files): the page asks for a name, builds an empty file (right to left in a right-to-left language) and
    uploads it as any upload, so the folder's access list, the quotas, versions and the virus check apply; a taken name
    gets a number. The new file then opens in the editor.
+7. A frame says nothing of an editor that cannot be reached (and the API still answers, from its cached discovery), so
+   the window watches the editor's `App_LoadingStatus`: with no `Frame_Ready` within 45 seconds, or no
+   `Document_Loaded` 2 minutes after it, it shows a message with **Retry** (a new session) and **Download**. The frame
+   keeps loading behind the message, which goes away if the editor answers late.
 
 **Editing together.** Everyone who opens a file gets the same editor address for it (WOPISrc), so the editor puts them
 in one session: each sees the others' changes as they type, and the session holds one lock. Each save is checked with the
