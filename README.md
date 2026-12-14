@@ -313,10 +313,19 @@ never hands those bytes out again, while keeping them.
 
 ## Office editor
 
-Office documents (Word, Excel, PowerPoint, OpenDocument, PDF: whatever the engine's discovery lists) open in
-**Collabora Online** in the Explorer, over **WOPI**: Storage is the WOPI host, so the access lists, versions, virus scan
-and quota stay the only rules. A document opens **for editing** when the user has Write data on it (and the engine
-edits its type), otherwise **read-only**.
+Office documents open in **Collabora Online** in the Explorer, over **WOPI**: Storage is the WOPI host, so the access
+lists, versions, virus scan and quota stay the only rules. A document opens **for editing** when the user has Write data
+on it (and the engine edits its type), otherwise **read-only**.
+
+| Types | How they open |
+| --- | --- |
+| Word, Excel, PowerPoint and their templates and macro variants (`.docx .dotx .docm .xlsx .xlsb .pptx .potx` …), OpenDocument (`.odt .ods .odp .odg`, flat `.fodt .fods .fodp`) | edited |
+| Older binary Office (`.doc .xls .ppt`), `.rtf` | edited and saved in the same format (no conversion on open); a feature the old format cannot hold is lost |
+| Text and tables (`.txt .csv .tsv`) | edited and saved as text: the editor asks how to read a table first, and formatting is not kept |
+| Visio, WordPerfect, Works, Apple Pages and Numbers (`.vsd .vsdx .wpd .wps .pages .numbers`) | read-only |
+| `.pdf` | not in the editor: the browser's own viewer |
+
+Only what the engine's discovery also lists is offered.
 
 1. The Explorer asks `GET /office/capabilities` which extensions the editor opens; "Open" on one of them opens the
    office editor's window (the `Module.Storage/office` dialog, Storage's "open with" handler for documents), which asks
