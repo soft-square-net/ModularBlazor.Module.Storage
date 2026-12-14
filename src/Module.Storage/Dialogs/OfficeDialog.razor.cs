@@ -14,7 +14,8 @@ namespace soft.square.net.Module.Storage.Dialogs;
 /// The office editor window (Collabora Online over WOPI). It asks the API for an editing session, then posts the access
 /// token as a form into its frame, as WOPI prescribes. It also answers the editor's messages (js/module.js): Save As asks
 /// for a name here, then the editor writes the new file and continues with it; a rename or a Save As retitles it.
-/// Several documents can be open at once, each in its own window.
+/// Several documents can be open at once, each in its own window. An editor that does not load in time gets a message with
+/// Retry and Download (<see cref="OfficeLoadWatch"/>).
 /// </summary>
 public partial class OfficeDialog : ComponentBase, IAsyncDisposable
 {
@@ -38,6 +39,8 @@ public partial class OfficeDialog : ComponentBase, IAsyncDisposable
     private readonly string _frameName = "st-office-" + Guid.NewGuid().ToString("N");
     private OfficeFile? _office;
     private string? _error;
+    private Guid? _fileId;
+    private OfficeLoadWatch? _load;
     private bool _posted;
     private bool _changed;
     private bool _disposed;
@@ -48,6 +51,7 @@ public partial class OfficeDialog : ComponentBase, IAsyncDisposable
     private string? _saveAs;
 
     private StorageClient Api => StorageUi.Api(HttpClients);
+    private OfficeLoadWatch Load => _load ??= new(TimeProvider.System, () => _ = InvokeAsync(StateHasChanged));
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -69,6 +73,7 @@ public partial class OfficeDialog : ComponentBase, IAsyncDisposable
                 _error = L["No file was given to edit."];
                 return;
             }
+            _fileId = id;
             var origin = new Uri(Navigation.BaseUri).GetLeftPart(UriPartial.Authority);
             var session = await Api.OpenOfficeSessionAsync(id, new OpenOfficeSessionRequest
             {
@@ -100,19 +105,35 @@ public partial class OfficeDialog : ComponentBase, IAsyncDisposable
             // path to the form would keep the first form; Object(form) is the form itself, a reference new for every session.
             await using var form = await Js.InvokeAsync<IJSObjectReference>("Object", _form);
             await ListenAsync();
+            // Without the listener nothing would report the editor's loading.
+            if (_link is not null) Load.Start();
             await form.InvokeVoidAsync("submit");
         }
         catch (JSException ex)
         {
+            Load.Stop();
             _error = StorageUi.Describe(ex, L);
             StateHasChanged();
         }
     }
 
+    /// <summary>A new session in a new frame: after the editor did not load, or the session could not be opened.</summary>
+    private async Task RetryAsync()
+    {
+        Load.Stop();
+        await StopListeningAsync();
+        _office = null;
+        _error = null;
+        _saveAs = null;
+        _posted = false;
+        StateHasChanged();
+        await OpenAsync();
+    }
+
     private async Task DownloadAsync()
     {
-        if (_office is not { } file) return;
-        try { await Js.InvokeVoidAsync("open", await StorageUi.LinkAsync(HttpClients, file.Id, inline: false), "_blank", "noopener"); }
+        if (_fileId is not { } id) return;
+        try { await Js.InvokeVoidAsync("open", await StorageUi.LinkAsync(HttpClients, id, inline: false), "_blank", "noopener"); }
         catch (Exception ex) when (ex is not AccessTokenNotAvailableException) { await MudTail.ToastAsync(StorageUi.Describe(ex, L), "error"); }
     }
 
@@ -137,6 +158,14 @@ public partial class OfficeDialog : ComponentBase, IAsyncDisposable
             await link.DisposeAsync();
         }
         catch (JSDisconnectedException) { }
+    }
+
+    /// <summary>How far the editor is (App_LoadingStatus).</summary>
+    [JSInvokable]
+    public Task OnOfficeLoading(string? status)
+    {
+        Load.Report(status);
+        return Task.CompletedTask;
     }
 
     /// <summary>The editor's Save As (or a download as another format): ask for the new file's name.</summary>
@@ -207,6 +236,7 @@ public partial class OfficeDialog : ComponentBase, IAsyncDisposable
     /// </summary>
     private async Task CloseAsync()
     {
+        _load?.Stop();
         await StopListeningAsync();
         if (_changed) Dialog.Close(new OpenWithResult(true));
         else Dialog.Cancel();
@@ -222,6 +252,7 @@ public partial class OfficeDialog : ComponentBase, IAsyncDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _load?.Dispose();
         await StopListeningAsync();
         _self?.Dispose();
     }

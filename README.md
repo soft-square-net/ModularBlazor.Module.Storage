@@ -341,6 +341,10 @@ edits its type), otherwise **read-only**.
    (`Host_PostmessageReady`), so Collabora hands **Save As** to it (`UI_SaveAs`); the page asks for the name and sends
    `Action_SaveAs`, the editor writes the new file (PutRelativeFile) and continues with it, and the page follows the new
    name (and a rename's). `UI_Close` closes the editor.
+6. A frame says nothing of an editor that cannot be reached (and the API still answers, from its cached discovery), so
+   the window watches the editor's `App_LoadingStatus`: with no `Frame_Ready` within 45 seconds, or no
+   `Document_Loaded` 2 minutes after it, it shows a message with **Retry** (a new session) and **Download**. The frame
+   keeps loading behind the message, which goes away if the editor answers late.
 
 | Setting (`Storage:Office:`) | Default | What it does |
 | --- | --- | --- |
