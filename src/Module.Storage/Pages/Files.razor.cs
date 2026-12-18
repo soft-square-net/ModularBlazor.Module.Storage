@@ -638,13 +638,13 @@ public partial class Files : ComponentBase, IAsyncDisposable
     private void CloseVersions() => _versionsOf = null;
 
     /// <summary>"12.3 KB", as the explorer shows sizes (1024-based).</summary>
-    private string SizeText(long bytes)
+    internal static string SizeText(long bytes, IStringLocalizer L)
     {
         string[] units = ["bytes", "KB", "MB", "GB", "TB"];
         double value = bytes;
         var unit = 0;
         while (value >= 1024 && unit < units.Length - 1) { value /= 1024; unit++; }
-        return unit == 0 ? $"{bytes} {L["bytes"]}" : $"{value:0.#} {units[unit]}";
+        return Bidi.Isolate(unit == 0 ? $"{bytes} {L["bytes"]}" : $"{value:0.#} {units[unit]}");
     }
 
     // ───────── uploads ─────────

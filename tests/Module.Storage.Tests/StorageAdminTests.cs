@@ -12,7 +12,7 @@ public sealed partial class StorageAdminTests
     [InlineData(1023, "1023 B")]
     [InlineData(1536, "1.5 KB")]
     [InlineData(10L * 1024 * 1024 * 1024, "10 GB")]
-    public void Sizes(long bytes, string text) => StorageAdmin.Size(bytes).ShouldBe(text);
+    public void Sizes(long bytes, string text) => StorageAdmin.Size(bytes).ShouldBe($"\u2068{text}\u2069"); // one run: see SizeDirectionTests
 
     [Fact]
     public void EveryTextOfTheAdminPagesHasAnArabicTranslation()

@@ -112,6 +112,8 @@ public partial class SharedLink : ComponentBase
         double value = bytes;
         var unit = 0;
         while (value >= 1024 && unit < units.Length - 1) { value /= 1024; unit++; }
-        return unit == 0 ? $"{bytes} {L["bytes"]}" : $"{value:0.#} {units[unit]}";
+        // FSI … PDI, what <bdi> does, so a right-to-left page keeps "5 GB" in order. This module does not reference
+        // Module.Storage, which has the same in Dialogs/Bidi.cs.
+        return $"\u2068{(unit == 0 ? $"{bytes} {L["bytes"]}" : $"{value:0.#} {units[unit]}")}\u2069";
     }
 }

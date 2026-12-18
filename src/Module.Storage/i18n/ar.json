@@ -531,7 +531,7 @@
   "Restore cost": "تكلفة الاستعادة",
   "Total": "الإجمالي",
   "Prices": "الأسعار",
-  "Prices are per GB (2^30 bytes) and month; restores per GB restored, by speed, and per 1000 requests. Enter the figures of your own contract.": "الأسعار لكل جيجابايت (2^30 بايت) في الشهر؛ والاستعادة لكل جيجابايت مستعاد حسب السرعة، ولكل 1000 طلب. أدخل أرقام عقدك الخاص.",
+  "Prices are per GB (2^30 bytes) and month; restores per GB restored, by speed, and per 1000 requests. Enter the figures of your own contract.": "الأسعار لكل جيجابايت (\u20662^30\u2069 بايت) في الشهر؛ والاستعادة لكل جيجابايت مستعاد حسب السرعة، ولكل 1000 طلب. أدخل أرقام عقدك الخاص.",
   "Currency": "العملة",
   "Provider": "المزوّد",
   "Restore (bulk)": "استعادة (بالجملة)",

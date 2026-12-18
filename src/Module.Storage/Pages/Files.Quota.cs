@@ -89,6 +89,6 @@ public partial class Files
         _ => bar.Name,
     };
 
-    private static string BarText(QuotaBar bar) =>
-        bar.Limit is { } limit ? $"{QuotaFormat.Size(bar.Used + bar.Pending)} / {QuotaFormat.Size(limit)}" : QuotaFormat.Size(bar.Used + bar.Pending);
+    internal static string BarText(QuotaBar bar) =>
+        bar.Limit is { } limit ? QuotaFormat.UsedOfLimit(bar.Used + bar.Pending, limit) : QuotaFormat.Size(bar.Used + bar.Pending);
 }
