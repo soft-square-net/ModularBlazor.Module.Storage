@@ -11,7 +11,10 @@ namespace soft.square.net.WebApi.Modules.Storage.UseCases.Quotas;
 /// <summary>Where a write is charged: the unit of its folder (null: the tenant) and the person who writes.</summary>
 public readonly record struct ChargePoint(Guid? UnitId, string UserId);
 
-/// <summary>One bar of the status bar or the Properties tab: a scope's use against its limit.</summary>
+/// <summary>
+/// One bar of the status bar or the Properties tab: a scope's use against its limit. <c>Name</c> is data (a unit's or a
+/// person's name), empty for the caller when there is none; the client labels that bar and the tenant's by <c>Kind</c>.
+/// </summary>
 public sealed record QuotaBar(string Scope, string Name, QuotaKind Kind, long Used, long Pending, long? Limit, long? Remaining, int Level);
 
 /// <summary><c>storage.quota-warning.v1</c> and <c>storage.quota-exceeded.v1</c>: a scope reached a warning level, or went over its limit.</summary>
@@ -265,7 +268,8 @@ public sealed class QuotaLedger(IStorageStore store, IQuotaStore quotas, IUnitTr
         var chain = await ChainAsync(point, picture, ct);
         var bars = new List<QuotaBar>();
         var userLimit = picture.UserLimitOf(chain.UserScope, chain);
-        bars.Add(Bar(picture.Figures(chain.UserScope, userLimit, "You"), QuotaKind.User, userLimit, picture));
+        // Without a name of their own the caller's bar has none: the client says "You" in the reader's language.
+        bars.Add(Bar(picture.Figures(chain.UserScope, userLimit, ""), QuotaKind.User, userLimit, picture));
         foreach (var scope in chain.UnitScopes)
             bars.Add(Bar(picture.Figures(scope), scope == QuotaScopes.Tenant ? QuotaKind.Tenant : QuotaKind.Unit, picture.Figures(scope).Limit, picture));
         return bars;

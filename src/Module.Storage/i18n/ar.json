@@ -507,6 +507,8 @@
   "The counters were recounted: {0} differ (nothing was changed).": "أُعيد عدّ العدّادات: يختلف {0} (لم يتغير شيء).",
   "You may not manage storage quotas.": "لا تملك صلاحية إدارة حصص التخزين.",
   "Storage quota": "حصة التخزين",
+  "The tenant": "المستأجر",
+  "You": "أنت",
   "Limits are not enforced yet.": "الحدود غير مفعّلة بعد.",
   "Charge this folder to a unit…": "احتساب هذا المجلد على وحدة…",
   "Charge this folder to a unit": "احتساب هذا المجلد على وحدة",

@@ -44,6 +44,7 @@ public partial class StorageQuotas : ComponentBase
 
     private string NameOf(QuotaNodeDto n)
     {
+        if (n.Kind == QuotaKind.Tenant) return L["The tenant"];
         if (n.Kind != QuotaKind.User || n.Scope.Length == 0) return n.Name;
         var id = UserIdOf(n.Scope);
         if (_names.TryGetValue(id, out var name)) return name;

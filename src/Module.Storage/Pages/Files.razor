@@ -42,11 +42,12 @@
     <div class="st-quota" role="status" aria-label="@L["Storage quota"]">
       @foreach (var bar in quota.Bars)
       {
-        <span class="st-quota__bar" title="@bar.Name">
-          <span class="st-quota__name">@bar.Name</span>
+        var name = BarName(bar, L);
+        <span class="st-quota__bar" title="@name">
+          <span class="st-quota__name">@name</span>
           @if (bar.Limit is { } limit && limit > 0)
           {
-            <progress class="st-quota-bar st-quota-bar--@QuotaFormat.Tone(bar.Level)" max="@limit" value="@Math.Min(limit, bar.Used + bar.Pending)" aria-label="@bar.Name"></progress>
+            <progress class="st-quota-bar st-quota-bar--@QuotaFormat.Tone(bar.Level)" max="@limit" value="@Math.Min(limit, bar.Used + bar.Pending)" aria-label="@name"></progress>
           }
           <span class="st-muted">@BarText(bar)</span>
         </span>
