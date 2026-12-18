@@ -57,11 +57,11 @@
                 <td>
                   @foreach (var t in line.Tiers)
                   {
-                    <div>@L[t.Tier.ToString()] @t.Provider · @t.AverageGb.ToString("0.###") GB · @(t.Priced ? t.Cost.ToString("0.00####") : "—")</div>
+                    <div>@L[t.Tier.ToString()] @t.Provider · @Bidi.Isolate($"{t.AverageGb:0.###} GB") · @(t.Priced ? t.Cost.ToString("0.00####") : "—")</div>
                   }
                 </td>
                 <td>@line.Storage.ToString("0.00####")</td>
-                <td>@line.Restores (@line.RestoredGb.ToString("0.###") GB)</td>
+                <td>@line.Restores (@Bidi.Isolate($"{line.RestoredGb:0.###} GB"))</td>
                 <td>@line.Restore.ToString("0.00####")</td>
                 <td><strong>@line.Total.ToString("0.00####")</strong></td>
               </tr>

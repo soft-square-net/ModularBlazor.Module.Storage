@@ -359,6 +359,6 @@ public partial class StorageAdmin : ComponentBase
         double value = bytes;
         var unit = 0;
         while (value >= 1024 && unit < units.Length - 1) { value /= 1024; unit++; }
-        return $"{value.ToString(unit == 0 ? "0" : "0.#", System.Globalization.CultureInfo.InvariantCulture)} {units[unit]}";
+        return Bidi.Isolate($"{value.ToString(unit == 0 ? "0" : "0.#", System.Globalization.CultureInfo.InvariantCulture)} {units[unit]}");
     }
 }

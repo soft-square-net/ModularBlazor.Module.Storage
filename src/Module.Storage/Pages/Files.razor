@@ -78,7 +78,7 @@
             <tr>
               <td>@v.Number@if (current) { <span class="st-muted st-current">@L["current"]</span> }</td>
               <td>@v.CreatedAt.ToLocalTime().ToString("g")</td>
-              <td>@SizeText(v.Size)</td>
+              <td>@SizeText(v.Size, L)</td>
               <td>
                 @TierText(v.Number)@if (IsHeld(v.Number)) { <span class="st-muted st-current">@L["on hold"]</span> }
                 @if (RestoreText(v.Number) is { } restoreText) { <div class="st-muted">@restoreText</div> }
