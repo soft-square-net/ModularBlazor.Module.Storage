@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Localization;
 using soft.square.net.Module.Storage.Dialogs;
 using soft.square.net.WebApi.Modules.Storage.Client;
 
@@ -76,6 +77,17 @@ public partial class Files
             _bindBusy = false;
         }
     }
+
+    /// <summary>
+    /// A bar's name: the tenant's, and the caller's when it has no name of its own, are words of the interface, in the
+    /// reader's language; a unit's or a person's name is data and stays as it is.
+    /// </summary>
+    internal static string BarName(QuotaBar bar, IStringLocalizer L) => bar.Kind switch
+    {
+        QuotaKind.Tenant => L["The tenant"],
+        QuotaKind.User when bar.Name.Length == 0 => L["You"],
+        _ => bar.Name,
+    };
 
     private static string BarText(QuotaBar bar) =>
         bar.Limit is { } limit ? $"{QuotaFormat.Size(bar.Used + bar.Pending)} / {QuotaFormat.Size(limit)}" : QuotaFormat.Size(bar.Used + bar.Pending);

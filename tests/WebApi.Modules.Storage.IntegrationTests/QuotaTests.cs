@@ -186,6 +186,26 @@ public sealed class QuotaTests : IDisposable
     }
 
     [Fact]
+    public async Task TheCallersBarCarriesANameOnlyWhenTheirLimitHasOne()
+    {
+        await SetNodeAsync(_sports, null, 100 * MB);
+        using (var r = Open())
+        {
+            var user = QuotaNode.Create(QuotaKind.User, QuotaScopes.User("ana"), "Ana", null, null, "admin", Now);
+            user.SetLimits(5 * MB, QuotaMode.Allocated, false, null, null, "admin", Now);
+            r.Quotas.Add(user);
+            await r.Quotas.SaveAsync(Ct);
+        }
+        using var req = Open();
+        async Task<string> CallersBarAsync(string person) =>
+            (await req.Ledger.BarsAsync(new ChargePoint(_sports, person), Ct)).Single(b => b.Kind == QuotaKind.User).Name;
+
+        (await CallersBarAsync("ana")).ShouldBe("Ana");
+        // No name of their own: the server sends none, so the client can say "You" in the reader's language.
+        (await CallersBarAsync("omar")).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task ParallelUploadsCannotPassTheLimit()
     {
         await SetNodeAsync(_sports, null, 100 * MB, QuotaMode.Cap);
