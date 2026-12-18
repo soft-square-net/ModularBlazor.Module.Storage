@@ -724,7 +724,8 @@ How the Explorer shows them, keeping its menu as it was:
   several files (`Multiple`) is offered on a selection of several.
 - A handler's dialog opens as a window that stays open on navigation; the folder refreshes when it closes having saved
   something (`{ changed: true }`).
-- After an upload, the banner offers the best Describe handler that takes all the uploaded files.
+- After an upload, the banner offers the best Describe handler of another module that takes all the uploaded files (never
+  Storage's own: the focal point, or "Withdraw…").
 
 Accessibility: the editors are MudTail windows (move, resize, minimise to the taskbar, maximise, keyboard, RTL) titled
 with the file's name; their bars are `role="toolbar"` with a label, and "Not saved" / "Read-only" are `role="status"`.

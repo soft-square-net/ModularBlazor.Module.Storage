@@ -163,6 +163,9 @@ public sealed class OpenWithTests
         Own().AfterUpload(uploaded, []).ShouldBeNull();
         Own().AfterUpload(uploaded, [legacy])!.Dialog.ShouldBe("Module.Old/after-upload");
         Own().AfterUpload([], [legacy]).ShouldBeNull();
+        // Nor for one file: "Withdraw…" takes any file and is a Describe handler, but an upload is never offered a takedown.
+        Own().AfterUpload([File("a.jpg", "image/jpeg")], []).ShouldBeNull();
+        Own().AfterUpload([File("a.jpg", "image/jpeg")], [legacy])!.Dialog.ShouldBe("Module.Old/after-upload");
 
         var registry = OpenWithCatalog.OwnHandlers().Append(
             new OpenWithHandler("Module.Media:describe", "Describe…", "Module.Media/describe", OpenWithVerbs.Describe, ["*/*"], Multiple: true)).ToList();

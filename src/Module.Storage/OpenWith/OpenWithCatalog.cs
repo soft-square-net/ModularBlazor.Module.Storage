@@ -94,13 +94,16 @@ public sealed class OpenWithCatalog
     }
 
     /// <summary>
-    /// What the banner after an upload offers for the uploaded files: the best Describe handler that takes them all (one
-    /// that takes several files, when there are several), else an older <c>storage:after-upload</c> dialog. Null: no banner.
+    /// What the banner after an upload offers for the uploaded files: the best Describe handler of another module that
+    /// takes them all (one that takes several files, when there are several), else an older <c>storage:after-upload</c>
+    /// dialog. Null: no banner. Storage's own are left out: neither the focal point nor the takedown ("Withdraw…", which
+    /// takes any file) is something to suggest for a new upload.
     /// </summary>
     public OpenWithHandler? AfterUpload(IReadOnlyList<StorageFile> files, IReadOnlyList<ModuleDialogInfo> legacyAfterUpload)
     {
         if (files.Count == 0) return null;
-        if (For(files, OpenWithVerbs.Describe).FirstOrDefault(h => !h.Legacy && !StorageFileHandlers.NeedWrite.Contains(h.Id)) is { } handler)
+        if (For(files, OpenWithVerbs.Describe).FirstOrDefault(h => !h.Legacy
+                && !string.Equals(h.ModuleId, StorageFileHandlers.ModuleId, StringComparison.OrdinalIgnoreCase)) is { } handler)
             return handler;
         return legacyAfterUpload.Count == 0 ? null : Adapt(legacyAfterUpload[0]);
     }
