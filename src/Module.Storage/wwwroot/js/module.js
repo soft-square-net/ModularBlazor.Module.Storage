@@ -57,10 +57,22 @@ function connect(frame, origin, dotnet) {
   };
 }
 
+// storagePicker.opened/closed: the explorer in the file picker. The module windows already open when it appears are
+// marked, so storage.css lifts the window layer above the picker only for windows opened from inside it, and keeps the
+// marked ones (another page's preview, say) out of sight meanwhile.
+const BEFORE = 'data-before-picker';
+const picker = {
+  opened: () => document.querySelectorAll('.module-windows > .mud-window').forEach(w => w.setAttribute(BEFORE, '')),
+  closed: () => document.querySelectorAll(`[${BEFORE}]`).forEach(w => w.removeAttribute(BEFORE)),
+};
+
 export default function init() {
   globalThis.storageOffice = Object.assign(globalThis.storageOffice ?? {}, { connect });
+  globalThis.storagePicker = picker;
   return {
     dispose() {
+      picker.closed();
+      if (globalThis.storagePicker === picker) delete globalThis.storagePicker;
       if (globalThis.storageOffice?.connect === connect) delete globalThis.storageOffice;
     },
   };

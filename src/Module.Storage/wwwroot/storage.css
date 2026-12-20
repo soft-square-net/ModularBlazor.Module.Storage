@@ -59,8 +59,11 @@
 .st-page--picker { height: min(720px, calc(100dvh - 240px)); min-height: 320px; padding: 0; }
 .st-pick-explorer { display: flex; flex-direction: column; gap: 8px; min-inline-size: 0; }
 .st-pick-chosen { margin: 0; min-block-size: 1.5em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--mud-palette-text-secondary); }
-/* What the explorer opens from inside the picker shows above it: windows (editors, "open with"), then later dialogs. */
-body:has(.st-page--picker) .mud-window-layer.module-windows { display: block; position: relative; z-index: 1340; }
+/* What the explorer opens from inside the picker shows above it: windows (editors, "open with"), then later dialogs.
+   Windows that were open before the picker (marked by js/module.js) do not lift the layer, and are hidden while a
+   newer one does. */
+body:has(.st-page--picker) .mud-window-layer.module-windows:has(> .mud-window:not([data-before-picker])) { display: block; position: relative; z-index: 1340; }
+body:has(.st-page--picker) .mud-window-layer.module-windows:has(> .mud-window:not([data-before-picker])) > .mud-window[data-before-picker] { visibility: hidden; }
 .module-dialog:has(.st-page--picker) ~ .module-dialog { z-index: 1360; }
 
 /* Pickers (dialogs Module.Storage/pick-files, pick-folder and save-file; shown on other modules' pages too). */
