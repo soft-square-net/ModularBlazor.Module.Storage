@@ -57,6 +57,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
         if (!firstRender) return;
         try
         {
+            if (Picking is not null) await Js.InvokeVoidAsync("storagePicker.opened");
             var runtime = await MudTail.GetAsync();
             if (runtime is null)
             {
@@ -945,6 +946,11 @@ public partial class Files : ComponentBase, IAsyncDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        if (Picking is not null)
+        {
+            try { await Js.InvokeVoidAsync("storagePicker.closed"); }
+            catch (JSDisconnectedException) { }
+        }
         if (_explorer is not null)
         {
             try
