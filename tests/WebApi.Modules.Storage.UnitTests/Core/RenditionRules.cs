@@ -20,9 +20,11 @@ public class RenditionRules
     public void AnImageOffersOnlyWidthsItNeedsNoUpscalingFor()
     {
         // 1500 x 1000: the whole image up to 1280, 16:9 up to 1280 (1500 wide), 3:4 only up to 750 wide (1000 * 3/4).
-        Renditions.Sizes(1500, 1000, null).ShouldBe([(320, 213), (640, 427), (960, 640), (1200, 800), (1280, 853)]);
+        Renditions.Sizes(1500, 1000, null).ShouldBe(
+            [(270, 180), (320, 213), (540, 360), (640, 427), (960, 640), (1080, 720), (1200, 800), (1280, 853)]);
+        // 180, 360 and 720 px high are the widths 320, 640 and 1280: each listed once.
         Renditions.Sizes(1500, 1000, Crop("16:9")).Select(s => s.Width).ShouldBe([320, 640, 960, 1200, 1280]);
-        Renditions.Sizes(1500, 1000, Crop("3:4")).ShouldBe([(320, 427), (640, 853)]);
+        Renditions.Sizes(1500, 1000, Crop("3:4")).ShouldBe([(135, 180), (270, 360), (320, 427), (540, 720), (640, 853)]);
         Renditions.Sizes(200, 100, null).ShouldBeEmpty();
     }
 
@@ -33,6 +35,10 @@ public class RenditionRules
     [InlineData(640, 640, "1:1")]
     [InlineData(1200, 630, "1.91:1")]
     [InlineData(640, 853, "3:4")]
+    [InlineData(960, 640, null)]      // 3:2 is this image's own ratio
+    [InlineData(1280, 549, "21:9")]
+    [InlineData(320, 569, "9:16")]
+    [InlineData(540, 720, "3:4")]     // by its height
     public void ASizeNamesTheWholeImageOrACrop(int width, int height, string? crop)
     {
         var spec = Renditions.Resolve(1500, 1000, width, height, RenditionFormat.Webp).ShouldNotBeNull();
@@ -45,6 +51,8 @@ public class RenditionRules
     [InlineData(640, 361)]  // no ratio has that height
     [InlineData(1920, 1080)] // wider than the image: no upscaling
     [InlineData(960, 1280)]  // a 3:4 crop wider than the image allows
+    [InlineData(810, 1080)]  // taller than the image
+    [InlineData(500, 500)]   // neither the width nor the height is offered
     public void OtherSizesAreNotOffered(int width, int height) =>
         Renditions.Resolve(1500, 1000, width, height, RenditionFormat.Webp).ShouldBeNull();
 

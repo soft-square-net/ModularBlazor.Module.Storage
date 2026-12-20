@@ -53,12 +53,19 @@ public static class Renditions
     public static readonly IReadOnlyList<int> Widths = [320, 640, 960, 1200, 1280, 1920];
 
     /// <summary>
-    /// The crops: 16:9, 4:3 and 1:1 (Article rich results), 1.91:1 (social cards; 40:21, so 1200 px gives 630) and 3:4
-    /// (Web Story posters).
+    /// The heights offered besides the widths, for a place that is sized by its height: the width follows from the crop's
+    /// ratio (or the image's own).
+    /// </summary>
+    public static readonly IReadOnlyList<int> Heights = [180, 360, 720, 1080];
+
+    /// <summary>
+    /// The crops: 16:9, 4:3 and 1:1 (Article rich results), 1.91:1 (social cards; 40:21, so 1200 px gives 630), 3:4 (Web
+    /// Story posters), and 3:2, 21:9 and 9:16 (the other ratios content can be shown at).
     /// </summary>
     public static readonly IReadOnlyList<CropRatio> Crops =
     [
-        new("16:9", 16, 9), new("4:3", 4, 3), new("1:1", 1, 1), new("1.91:1", 40, 21), new("3:4", 3, 4)
+        new("16:9", 16, 9), new("4:3", 4, 3), new("1:1", 1, 1), new("1.91:1", 40, 21), new("3:4", 3, 4),
+        new("3:2", 3, 2), new("21:9", 21, 9), new("9:16", 9, 16)
     ];
 
     /// <summary>The length of <see cref="Version"/>: 12 hex digits.</summary>
@@ -103,24 +110,34 @@ public static class Renditions
     public static double MaxWidth(int sourceWidth, int sourceHeight, CropRatio? crop) =>
         crop is null ? sourceWidth : Math.Min(sourceWidth, sourceHeight * crop.Value);
 
-    /// <summary>The sizes offered for a crop (null: the whole image): the widths that need no upscaling.</summary>
+    /// <summary>
+    /// The sizes offered for a crop (null: the whole image), narrowest first, none needing upscaling: one per offered
+    /// width, and one per offered height whose width is not already there (a <c>srcset</c> names each width once).
+    /// </summary>
     public static IReadOnlyList<(int Width, int Height)> Sizes(int sourceWidth, int sourceHeight, CropRatio? crop)
     {
         if (sourceWidth <= 0 || sourceHeight <= 0) return [];
         var max = MaxWidth(sourceWidth, sourceHeight, crop);
-        return Widths.Where(w => w <= max + 0.5)
-            .Select(w => (w, crop is null ? OwnHeightAt(w, sourceWidth, sourceHeight) : crop.HeightAt(w)))
-            .Where(s => s.Item2 >= 1)
-            .ToArray();
+        var sizes = Widths.Where(w => w <= max + 0.5)
+            .Select(w => (Width: w, Height: crop is null ? OwnHeightAt(w, sourceWidth, sourceHeight) : crop.HeightAt(w)))
+            .Where(s => s.Height >= 1)
+            .ToList();
+        var ratio = crop?.Value ?? (double)sourceWidth / sourceHeight;
+        foreach (var height in Heights.Where(h => h <= sourceHeight))
+        {
+            var width = (int)Math.Round(height * ratio, MidpointRounding.AwayFromZero);
+            if (width >= 1 && width <= max + 0.5 && !sizes.Any(s => s.Width == width)) sizes.Add((width, height));
+        }
+        return [.. sizes.OrderBy(s => s.Width)];
     }
 
     /// <summary>
     /// What a <c>{width}x{height}</c> asks of this source: the whole image at its own ratio, or one of the crops; null
-    /// when the width is not offered, the height matches neither, or the source is too small for it (no upscaling).
+    /// when the pair is not one of the <see cref="Sizes"/> of either.
     /// </summary>
     public static RenditionSpec? Resolve(int sourceWidth, int sourceHeight, int width, int height, RenditionFormat format)
     {
-        if (sourceWidth <= 0 || sourceHeight <= 0 || !Widths.Contains(width)) return null;
+        if (sourceWidth <= 0 || sourceHeight <= 0) return null;
         if (Sizes(sourceWidth, sourceHeight, null).Contains((width, height))) return new RenditionSpec(width, height, format, null);
         foreach (var crop in Crops)
             if (Sizes(sourceWidth, sourceHeight, crop).Contains((width, height)))

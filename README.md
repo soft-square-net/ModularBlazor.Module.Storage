@@ -76,7 +76,7 @@ playground/    Aspire AppHost: the platform (from a Platform checkout) with this
   thumbnail in the background (ImageSharp), stored next to the blob (`{key}.thumb.webp`) and deleted with it. Listings
   carry a short-lived `thumbnailUrl`.
 - **Renditions and the focal point:** an image in a public folder is served resized and cropped on demand: widths 320,
-  640, 960, 1200, 1280 and 1920 px, the whole image or one of the crops 16:9, 4:3, 1:1, 1.91:1 (1200×630) and 3:4,
+  640, 960, 1200, 1280 and 1920 px, or heights 180, 360, 720 and 1080 px (the width follows the ratio), the whole image or one of the crops 16:9, 4:3, 1:1, 1.91:1 (1200×630), 3:4, 3:2, 21:9 and 9:16,
   cut around the image's **focal point** (set in the image editor; the centre by default), in WebP or JPEG. Each is
   made on its first request, kept next to its blob (`{key}.r{version}.{w}x{h}.{ext}`, recorded in `storage.renditions`)
   and served `immutable`. The URL carries a **version** (12 hex digits of a hash of the file, its current bytes and

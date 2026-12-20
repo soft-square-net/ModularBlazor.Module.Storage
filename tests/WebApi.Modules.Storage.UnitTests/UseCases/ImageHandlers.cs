@@ -189,7 +189,7 @@ public class ImageHandlers
         info.Slug.ShouldBe("cairo-metro");
         info.Path.ShouldBe($"/api/storage/public/acme/{file.Id}");
         info.Formats.ShouldBe(["webp", "jpg"]);
-        info.Crops.Select(c => c.Name).ShouldBe(["original", "16:9", "4:3", "1:1", "1.91:1", "3:4"]);
+        info.Crops.Select(c => c.Name).ShouldBe(["original", "16:9", "4:3", "1:1", "1.91:1", "3:4", "3:2", "21:9", "9:16"]);
         info.Crops.Single(c => c.Name == "1.91:1").Sizes.ShouldContain(new ImageSize(1200, 630));
         info.Version.ShouldBe(Renditions.Version(file.Id, file.Current!.BlobKey, FocalPoint.Center));
         info.HasFocalPoint.ShouldBeFalse();
