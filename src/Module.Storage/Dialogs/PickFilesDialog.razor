@@ -1,35 +1,50 @@
-@attribute [ClientDialog(StorageDialogs.PickFiles, Title = "Choose files", MaxWidth = "720px", Provides = new[] { PickerCapabilities.Asset })]
+@using soft.square.net.Module.Storage.Pages
+@attribute [ClientDialog(StorageDialogs.PickFiles, Title = "Choose files", MaxWidth = "1200px", Provides = new[] { PickerCapabilities.Asset })]
 
 @*
-  Dialog "Module.Storage/pick-files" (see StorageDialogs.PickFiles): browse the files the user may read and choose one
-  or more.
+  Dialog "Module.Storage/pick-files" (see StorageDialogs.PickFiles): the whole Files explorer (Pages/Files: folders,
+  views, upload, new, rename, move, delete, sharing, security, "open with", search, all as the user's rights allow),
+  and choosing one or more files in it.
     parameters  { multiple?: bool, accept?: [string], folderId?: id, publicOnly?: bool }
     result      { ids: [...], items: [{ id, text, thumbnailUrl, url }],
                   files: [{ id, name, size, contentType, version, folderId, publicUrl }] }
+  The explorer's selection is the choice (Choose), and opening a file that can be chosen (double-click, Enter) chooses
+  it. Files that cannot be chosen are faded and say why.
   It provides "picker:asset" (PickerCapabilities.Asset), so callers can find it with IModuleDialogs.FindProvider and
   PickAsync: the platform's PickerParameters (multiple, accept as one comma-separated string, publicOnly) are understood,
   and ids + items are its PickerResult (text = the file name, url = the public address, thumbnailUrl = that address for
   an image). accept may be a list or a comma-separated string. files stays for callers that want more.
 *@
 
-<div class="mud-dialog-content">
-  <StorageBrowser @ref="_browser" Start="_start" Multiple="_multiple" Selected="_ids" Refuse="Refuse" OnFile="PickAsync" OnFolder="FolderChanged" />
-  @if (_multiple && _chosen.Count > 0)
-  {
-    <p class="st-pick-chosen">@L["Chosen: {0}", string.Join(", ", _chosen.Select(c => c.File.Name))]</p>
-  }
+@* Escape belongs to the explorer (a rename, a question, its search box), not to the picker around it. *@
+<div class="mud-dialog-content st-pick-explorer" @onkeydown:stopPropagation="true">
+  <Files Picking="_picking" />
+  <p class="st-pick-chosen" role="status">
+    @if (_picking.Chosen is { Count: > 0 } chosen)
+    {
+      <span>@L["Chosen: {0}", ""]</span>
+      @for (var i = 0; i < chosen.Count; i++)
+      {
+        @(i == 0 ? "" : Separator)<bdi>@chosen[i].File.Name</bdi>
+      }
+    }
+    else if (_picking.Refused is { } why)
+    {
+      @L[why]
+    }
+    else
+    {
+      @L["Select a file and choose it, or double-click it."]
+    }
+  </p>
 </div>
 <div class="mud-dialog-actions">
   <button type="button" class="mud-button-root mud-button-text mud-button-medium" @onclick="Dialog.Cancel">@L["Cancel"]</button>
-  @if (_multiple)
-  {
-    <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(_chosen.Count == 0)" @onclick="Done">@L["Choose ({0})", _chosen.Count]</button>
-  }
+  <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(_picking.Chosen.Count == 0)" @onclick="Done">@(_picking.Multiple ? L["Choose ({0})", _picking.Chosen.Count] : L["Choose"])</button>
 </div>
 
 @code {
   [CascadingParameter] public IDialogReference Dialog { get; set; } = default!;
-  [Inject] private IHttpClientFactory HttpClients { get; set; } = default!;
   [Inject] private IStringLocalizerFactory Texts { get; set; } = default!;
 
   /// <summary>The caller's parameters (web JSON).</summary>
@@ -38,112 +53,45 @@
   private IStringLocalizer? _l;
   private IStringLocalizer L => _l ??= Texts.Create(typeof(StorageBrowser));
 
-  private StorageBrowser? _browser;
-  private bool _multiple;
-  private bool _publicOnly;
-  private Guid? _start;
-  private List<string> _accept = [];
-  private readonly HashSet<Guid> _ids = [];
-  private readonly List<(ItemDto File, string? PublicUrl)> _chosen = [];
-  private FolderView? _folder;
+  private FilePicking _picking = default!;
+
+  private static string Separator => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar" ? "، " : ", ";
 
   protected override void OnInitialized()
   {
     var parameters = Dialog.GetParameters<Parameters>();
-    _multiple = parameters?.Multiple == true;
-    _publicOnly = parameters?.PublicOnly == true;
-    _start = Guid.TryParse(parameters?.FolderId, out var start) ? start : null;
-    _accept = AcceptList(parameters?.Accept);
-  }
-
-  /// <summary>
-  /// accept as this dialog's list (["image/*", ".pdf"]) or as the platform picker's string, like an HTML accept
-  /// attribute ("image/*,.pdf").
-  /// </summary>
-  internal static List<string> AcceptList(System.Text.Json.JsonElement? accept)
-  {
-    IEnumerable<string?> values = accept switch
+    _picking = new FilePicking(parameters?.Multiple == true, FilePicking.AcceptList(parameters?.Accept), parameters?.PublicOnly == true,
+      Guid.TryParse(parameters?.FolderId, out var start) ? start : null)
     {
-      { ValueKind: System.Text.Json.JsonValueKind.Array } list => list.EnumerateArray()
-        .Where(a => a.ValueKind == System.Text.Json.JsonValueKind.String).Select(a => a.GetString()),
-      { ValueKind: System.Text.Json.JsonValueKind.String } text => (text.GetString() ?? "").Split(','),
-      _ => [],
+      Changed = () => _ = InvokeAsync(StateHasChanged),
+      Done = Done,
     };
-    return [.. values.Select(a => a?.Trim() ?? "").Where(a => a.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
   }
 
-  private void FolderChanged(FolderView? folder) => _folder = folder;
-
-  /// <summary>Why a file cannot be chosen, or null.</summary>
-  private string? Refuse(ItemDto file, FolderView? folder)
+  private void Done()
   {
-    if (file.Withdrawn is not null) return L["Withdrawn: it can no longer be used."];
-    if (file.Scan == ScanStatus.Infected) return L["Infected: quarantined"];
-    if (file.Scan != ScanStatus.Clean) return L["Waiting for the virus check"];
-    if (!Accepted(file)) return L["Not a file this asks for."];
-    if (_publicOnly && folder?.PublicFolderId is null) return L["Only files in public folders can be chosen here."];
-    return null;
+    var chosen = _picking.Chosen;
+    if (chosen.Count == 0) return;
+    Dialog.Close(new
+    {
+      ids = chosen.Select(c => c.File.Id.ToString()).ToArray(),
+      items = chosen.Select(c => new
+      {
+        id = c.File.Id.ToString(),
+        text = c.File.Name,
+        thumbnailUrl = c.PublicUrl is not null && (c.File.ContentType ?? "").StartsWith("image/", StringComparison.OrdinalIgnoreCase) ? c.PublicUrl : null,
+        url = c.PublicUrl,
+      }).ToArray(),
+      files = chosen.Select(c => new
+      {
+        id = c.File.Id.ToString(),
+        name = c.File.Name,
+        size = c.File.Size,
+        contentType = c.File.ContentType,
+        version = c.File.CurrentVersion,
+        folderId = c.File.ParentId?.ToString(),
+        publicUrl = c.PublicUrl,
+      }).ToArray()
+    });
   }
-
-  private bool Accepted(ItemDto file)
-  {
-    if (_accept.Count == 0) return true;
-    var type = file.ContentType ?? "";
-    foreach (var a in _accept)
-    {
-      if (a.StartsWith('.') && file.Name.EndsWith(a, StringComparison.OrdinalIgnoreCase)) return true;
-      if (a.EndsWith("/*", StringComparison.Ordinal) && type.StartsWith(a[..^1], StringComparison.OrdinalIgnoreCase)) return true;
-      if (string.Equals(a, type, StringComparison.OrdinalIgnoreCase)) return true;
-    }
-    return false;
-  }
-
-  private void PickAsync(ItemDto file)
-  {
-    var publicUrl = _folder?.PublicFolderId is not null ? PublicUrl(file) : null;
-    if (!_multiple)
-    {
-      _chosen.Clear();
-      _chosen.Add((file, publicUrl));
-      Done();
-      return;
-    }
-    if (_ids.Remove(file.Id)) _chosen.RemoveAll(c => c.File.Id == file.Id);
-    else
-    {
-      _ids.Add(file.Id);
-      _chosen.Add((file, publicUrl));
-    }
-  }
-
-  /// <summary>A file's stable address in a public folder (the API's anonymous GET /public/{tenant}/{id}/{name}).</summary>
-  private string? PublicUrl(ItemDto file)
-  {
-    if (_browser?.Roots is not { TenantId: { Length: > 0 } tenant }) return null;
-    var gateway = HttpClients.CreateClient(HttpClientNames.WebApi).BaseAddress?.ToString() ?? "/";
-    if (!gateway.EndsWith('/')) gateway += "/";
-    return $"{gateway}api/storage/public/{Uri.EscapeDataString(tenant)}/{file.Id}/{Uri.EscapeDataString(file.Name)}";
-  }
-
-  private void Done() => Dialog.Close(new
-  {
-    ids = _chosen.Select(c => c.File.Id.ToString()).ToArray(),
-    items = _chosen.Select(c => new
-    {
-      id = c.File.Id.ToString(),
-      text = c.File.Name,
-      thumbnailUrl = c.PublicUrl is not null && (c.File.ContentType ?? "").StartsWith("image/", StringComparison.OrdinalIgnoreCase) ? c.PublicUrl : null,
-      url = c.PublicUrl,
-    }).ToArray(),
-    files = _chosen.Select(c => new
-    {
-      id = c.File.Id.ToString(),
-      name = c.File.Name,
-      size = c.File.Size,
-      contentType = c.File.ContentType,
-      version = c.File.CurrentVersion,
-      folderId = c.File.ParentId?.ToString(),
-      publicUrl = c.PublicUrl,
-    }).ToArray()
-  });
 }

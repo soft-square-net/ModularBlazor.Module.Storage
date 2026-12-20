@@ -683,6 +683,11 @@ file's id and the snapshot: names change, the id does not.
 | `Module.Storage/pick-folder` | `{ folderId?, rights?: "create" \| "read" }` (default `create`: the caller may add files) | `{ id, name, path: [{ id, name }], publicFolder }` |
 | `Module.Storage/save-file` | `{ name, text? or base64?, contentType?, folderId? }` (`text` is saved as UTF-8) | `{ id, name, size, contentType, version, folderId, replaced }` |
 
+`pick-files` is the whole Explorer in a dialog (the Files page's component): folders, views, upload, new, rename,
+move, delete, sharing, security, "open with" and search, each as the user's rights allow. The selection is the choice
+(**Choose**), and opening a file that can be chosen (double-click, Enter) chooses it. Files the caller does not accept
+are faded and say why. With `multiple`, files chosen in one folder stay chosen while the user looks in others.
+
 Files that are pending or infected cannot be chosen. `publicOnly` offers only files in public folders, and `publicUrl`
 is their anonymous address (null elsewhere), for published pages.
 

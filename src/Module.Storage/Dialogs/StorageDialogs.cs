@@ -8,7 +8,7 @@ namespace soft.square.net.Module.Storage.Dialogs;
 public static class StorageDialogs
 {
     /// <summary>
-    /// Choose files. Parameters <c>{ multiple?: bool, accept?: ["image/*", "application/pdf", ".docx"], folderId?: id,
+    /// Choose files, in the whole Explorer (the Files page inside the dialog, with all it offers). Parameters <c>{ multiple?: bool, accept?: ["image/*", "application/pdf", ".docx"], folderId?: id,
     /// publicOnly?: bool }</c>: <c>accept</c> limits the files that can be chosen (content types, "type/*" or
     /// extensions); <c>folderId</c> opens that folder first (else My files); <c>publicOnly</c> offers only files in
     /// public folders (for published pages: they have a stable public address).

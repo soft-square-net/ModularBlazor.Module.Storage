@@ -82,6 +82,8 @@
   "Nothing matches \"{0}\".": "لا شيء يطابق \"{0}\".",
   "This folder is empty.": "هذا المجلد فارغ.",
   "Chosen: {0}": "المختار: {0}",
+  "Choose": "اختيار",
+  "Select a file and choose it, or double-click it.": "حدّد ملفًا ثم اختره، أو انقر عليه نقرًا مزدوجًا.",
   "Choose ({0})": "اختيار ({0})",
   "Not a file this asks for.": "ليس من الملفات المطلوبة هنا.",
   "Only files in public folders can be chosen here.": "لا يمكن هنا اختيار إلا الملفات الموجودة في مجلدات عامة.",

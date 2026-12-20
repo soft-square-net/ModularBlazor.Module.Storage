@@ -70,7 +70,8 @@ public partial class Files : ComponentBase, IAsyncDisposable
             _self = DotNetObjectReference.Create(this);
             var options = new
             {
-                start = (StartFolder ?? _roots.Home.Id).ToString(),
+                // In the picker the page's address belongs to the caller: the start folder is the picker's.
+                start = ((Picking is null ? StartFolder : Picking.Start) ?? _roots.Home.Id).ToString(),
                 pinned = await PinnedAsync(),
                 view = "details",
                 preview = true,
@@ -115,6 +116,12 @@ public partial class Files : ComponentBase, IAsyncDisposable
                 // Answered on its own: the explorer may ask again (another folder) before this one is answered.
                 _ = AnswerAsync(payload.GetProperty("requestId").GetInt32(), payload.GetProperty("kind").GetString() ?? "", payload.Clone());
                 break;
+            case "selection":
+                SelectionChanged(payload.Clone());
+                break;
+            case "navigate": // raised once the folder is on screen
+                if (payload.TryGetProperty("location", out var location)) _ = ReselectAsync(Text(location, "id"));
+                break;
             case "pinned":
                 _ = SavePinnedAsync(payload.GetRawText());
                 break;
@@ -157,6 +164,7 @@ public partial class Files : ComponentBase, IAsyncDisposable
             await CallAsync("resolve", requestId, kind == "command" ? false : null);
             return;
         }
+        if (kind == "list") RememberChosen(Text(request, "folderId"));
         await CallAsync("resolve", requestId, value);
         if (kind == "list") await SelectChosenAsync(Id(request, "folderId"));
     }
@@ -187,12 +195,14 @@ public partial class Files : ComponentBase, IAsyncDisposable
         var items = string.IsNullOrEmpty(search)
             ? view.Items
             : view.Items.Where(i => i.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        var inPublicFolder = view.PublicFolderId is not null;
+        Offer(Text(request, "folderId")!, items, inPublicFolder, !string.IsNullOrEmpty(search));
         var extra = await ExtensionRowsAsync(items);
         return new
         {
             folder = ToFolder(view.Folder),
             path = view.Path.Select(c => new { id = c.Id.ToString(), name = CrumbName(c) }),
-            items = items.Select(i => ToItem(i, view.Folder.Rights, extra.GetValueOrDefault(i.Id))).ToList(),
+            items = items.Select(i => ToItem(i, view.Folder.Rights, extra.GetValueOrDefault(i.Id), inPublicFolder)).ToList(),
         };
     }
 
@@ -227,12 +237,14 @@ public partial class Files : ComponentBase, IAsyncDisposable
         var shared = await Api.GetSharedWithMeAsync();
         _listed.Clear();
         var name = L["Shared with me"].Value;
+        var matches = shared.Where(s => string.IsNullOrEmpty(search) || s.Item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase))
+            .Select(s => s.Item).ToList();
+        Offer(SharedId, matches, inPublicFolder: false, !string.IsNullOrEmpty(search));
         return new
         {
             folder = new { id = SharedId, name, kind = "folder", @virtual = true, deny = new[] { "newFolder", "upload", "paste", "moveTo", "copyTo", "restore", "emptyBin" }.Concat(BlankDocuments.MenuIds).ToArray() },
             path = new[] { new { id = SharedId, name } },
-            items = shared.Where(s => string.IsNullOrEmpty(search) || s.Item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase))
-                .Select(s => ToItem(s.Item, 0, null)).ToList(),
+            items = matches.Select(i => ToItem(i, 0, null, inPublicFolder: false)).ToList(),
         };
     }
 
@@ -373,6 +385,8 @@ public partial class Files : ComponentBase, IAsyncDisposable
                 if (folder is null || !request.TryGetProperty("files", out var files)) return false;
                 return await UploadAsync(folder.Id, files);
             case "open":
+                // In the picker, opening a file that can be chosen chooses it, as in a Windows file dialog.
+                if (items is [{ IsFolder: false } pick] && Picking?.Open(pick.Id) == true) return null;
                 // One file with a View handler (a document: the office editor): there. Anything else in a new tab, as before.
                 if (items is [{ IsFolder: false } single] && await OpenWithDefaultAsync(single)) return null;
                 await OpenFilesAsync(items, inline: true);
@@ -760,9 +774,10 @@ public partial class Files : ComponentBase, IAsyncDisposable
         deny = FolderDeny(folder.Rights).Concat(AllPlaceMenuIds).ToArray(),
     };
 
-    private object ToItem(ItemDto item, int folderRights, List<DetailRow>? extra)
+    private object ToItem(ItemDto item, int folderRights, List<DetailRow>? extra, bool inPublicFolder)
     {
         var file = Remember(item);
+        var notChoosable = NotChoosable(item, inPublicFolder);
         return new
         {
             id = item.Id.ToString(),
@@ -778,7 +793,9 @@ public partial class Files : ComponentBase, IAsyncDisposable
             // The withdrawn badge: MudTail shows "type" in the Type column and on tiles, "icon" instead of the file's, "tooltip" on hover.
             icon = item.Withdrawn is null ? null : "eyeOff",
             type = item.Withdrawn is { } w ? WithdrawnText(w) : null,
-            tooltip = item.Withdrawn is { } t ? item.Name + "\n" + WithdrawnText(t) : null,
+            tooltip = item.Withdrawn is { } t ? item.Name + "\n" + WithdrawnText(t) : notChoosable is null ? null : item.Name + "\n" + notChoosable,
+            // In the picker a file that cannot be chosen is faded; every command on it stays.
+            hidden = notChoosable is not null,
             properties = Properties(item, extra),
             deny = ItemDeny(item, folderRights)
                 .Concat(file.IsFolder ? OpenWithIds : _openWith.Deny(file).Concat(AllPlaceMenuIds))
