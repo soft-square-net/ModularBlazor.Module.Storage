@@ -7,9 +7,12 @@
   command) and the page answers from the Storage API (/api/storage). ?folder={id} opens that folder.
 *@
 
-<PageHeader Title="@L["Files"]" />
+@if (Picking is null)
+{
+  <PageHeader Title="@L["Files"]" />
+}
 
-<div class="mud-container mud-container--maxwidth-false st-page">
+<div class="@(Picking is null ? "mud-container mud-container--maxwidth-false st-page" : "st-page st-page--picker")">
   @if (_error is not null)
   {
     <p class="st-error" role="alert">@_error</p>
