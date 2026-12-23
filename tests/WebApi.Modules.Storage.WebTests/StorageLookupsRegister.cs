@@ -135,6 +135,7 @@ public sealed class StorageLookupsRegister
         public ILookupDefinitionBuilder<T> FilterOn(string property, string? label = null, string? valueLookup = null) { d.Filters.Add((property, valueLookup)); return this; }
         public ILookupDefinitionBuilder<T> FieldLabel(string property, string culture, string label) => this;
         public ILookupDefinitionBuilder<T> ColumnDisplay(string property, string display) => this;
+        public ILookupDefinitionBuilder<T> FoldArabic() => this;
         public ILookupDefinitionBuilder<T> Columns(params string[] properties) { d.Columns = properties; return this; }
         public ILookupDefinitionBuilder<T> Permission(string permission) { d.Permission = permission; return this; }
         public ILookupDefinitionBuilder<T> Label(string label, string? description = null) => this;
