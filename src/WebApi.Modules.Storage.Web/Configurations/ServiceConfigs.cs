@@ -31,6 +31,7 @@ public static class ServiceConfigs
         services.AddScoped<StorageCaller>();
         services.AddScoped<ItemAccess>();
         services.AddScoped<Purger>();
+        services.AddScoped<soft.square.net.WebApi.Contracts.Files.IFileIngestor, soft.square.net.WebApi.Modules.Storage.UseCases.Ingest.StorageFileIngestor>();
         services.AddScoped<PeopleBook>();
         services.AddScoped<AclReader>();
         services.AddScoped<Sharer>();

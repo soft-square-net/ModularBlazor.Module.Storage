@@ -8,6 +8,9 @@ public sealed class StorageOptions
     /// <summary>Largest file accepted, in bytes (default 2 GiB).</summary>
     public long MaxFileSize { get; set; } = 2L * 1024 * 1024 * 1024;
 
+    /// <summary>Largest picture another module may hand over to be kept (<c>IFileIngestor</c>), in bytes (default 25 MiB).</summary>
+    public long IngestMaxBytes { get; set; } = 25L * 1024 * 1024;
+
     /// <summary>
     /// Upload chunk size in bytes (default 8 MiB). An upload may use bigger chunks: S3 needs at least 5 MiB for every
     /// part but the last, and a file is sent in at most <c>UploadSession.MaxParts</c> chunks.
