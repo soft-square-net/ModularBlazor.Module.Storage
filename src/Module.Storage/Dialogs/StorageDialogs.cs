@@ -9,9 +9,10 @@ public static class StorageDialogs
 {
     /// <summary>
     /// Choose files, in the whole Explorer (the Files page inside the dialog, with all it offers). Parameters <c>{ multiple?: bool, accept?: ["image/*", "application/pdf", ".docx"], folderId?: id,
-    /// publicOnly?: bool }</c>: <c>accept</c> limits the files that can be chosen (content types, "type/*" or
+    /// publicOnly?: bool, preferPublic?: bool }</c>: <c>accept</c> limits the files that can be chosen (content types, "type/*" or
     /// extensions); <c>folderId</c> opens that folder first (else My files); <c>publicOnly</c> offers only files in
-    /// public folders (for published pages: they have a stable public address).
+    /// public folders (for published pages: they have a stable public address); <c>preferPublic</c> opens a public folder
+    /// first (<see cref="PublicFolders"/>) when no <c>folderId</c> is given, and says so when a private file is chosen.
     /// Result <c>{ ids: [...], files: [{ id, name, size, contentType, version, folderId, publicUrl }] }</c>, ids as
     /// strings, in the order chosen; <c>publicUrl</c> is the file's public address when it is in a public folder, else null.
     /// Files that are not virus-checked yet (or infected) cannot be chosen.
@@ -30,9 +31,9 @@ public static class StorageDialogs
     /// <summary>
     /// Save a file into a folder the user chooses: the save-to-folder dialog of every module that writes a file for the
     /// user (an export), so no module saves to the device. Parameters <c>{ name: "Front page.template.json", text?:
-    /// "…", base64?: "…", contentType?: "application/json", folderId?: id }</c>: the content is <c>text</c> (saved as
+    /// "…", base64?: "…", contentType?: "application/json", folderId?: id, preferPublic?: bool }</c>: the content is <c>text</c> (saved as
     /// UTF-8) or <c>base64</c>; <c>name</c> is the suggested name, which the user may change; <c>folderId</c> opens that
-    /// folder first (else My files). Only folders the user may add files to can be saved into. A name that is taken asks
+    /// folder first (else, with <c>preferPublic</c>, a public one, else My files). Only folders the user may add files to can be saved into. A name that is taken asks
     /// before it saves, and then the file becomes a new version of the one there (the user needs the right to change
     /// it). Result <c>{ id, name, size, contentType, version, folderId, replaced }</c>, ids as strings; null when cancelled.
     /// </summary>

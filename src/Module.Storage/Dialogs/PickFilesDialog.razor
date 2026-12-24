@@ -1,11 +1,12 @@
 @using soft.square.net.Module.Storage.Pages
+@using soft.square.net.ModularBlazor.Abstractions.Lookups
 @attribute [ClientDialog(StorageDialogs.PickFiles, Title = "Choose files", MaxWidth = "1200px", Provides = new[] { PickerCapabilities.Asset })]
 
 @*
   Dialog "Module.Storage/pick-files" (see StorageDialogs.PickFiles): the whole Files explorer (Pages/Files: folders,
   views, upload, new, rename, move, delete, sharing, security, "open with", search, all as the user's rights allow),
   and choosing one or more files in it.
-    parameters  { multiple?: bool, accept?: [string], folderId?: id, publicOnly?: bool }
+    parameters  { multiple?: bool, accept?: [string], folderId?: id, publicOnly?: bool, preferPublic?: bool }
     result      { ids: [...], items: [{ id, text, thumbnailUrl, url }],
                   files: [{ id, name, size, contentType, version, folderId, publicUrl }] }
   The explorer's selection is the choice (Choose), and opening a file that can be chosen (double-click, Enter) chooses
@@ -18,17 +19,24 @@
 
 @* Escape belongs to the explorer (a rename, a question, its search box), not to the picker around it. *@
 <div class="mud-dialog-content st-pick-explorer" @onkeydown:stopPropagation="true">
-  <Files Picking="_picking" />
+  @if (_ready)
+  {
+    <Files Picking="_picking" />
+  }
   <p class="st-pick-chosen" role="status">
-    @if (_picking.Chosen is { Count: > 0 } chosen)
+    @if (_picking?.Chosen is { Count: > 0 } chosen)
     {
       <span>@L["Chosen: {0}", ""]</span>
       @for (var i = 0; i < chosen.Count; i++)
       {
         @(i == 0 ? "" : Separator)<bdi>@chosen[i].File.Name</bdi>
       }
+      @if (_preferPublic && chosen.Any(c => c.PublicUrl is null))
+      {
+        <span class="st-pick-private">@L["This file is private, so readers cannot see it and the page cannot be published with it. Choose one from a public folder, or upload it there."]</span>
+      }
     }
-    else if (_picking.Refused is { } why)
+    else if (_picking?.Refused is { } why)
     {
       @L[why]
     }
@@ -40,38 +48,42 @@
 </div>
 <div class="mud-dialog-actions">
   <button type="button" class="mud-button-root mud-button-text mud-button-medium" @onclick="Dialog.Cancel">@L["Cancel"]</button>
-  <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(_picking.Chosen.Count == 0)" @onclick="Done">@(_picking.Multiple ? L["Choose ({0})", _picking.Chosen.Count] : L["Choose"])</button>
+  <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(_picking is not { Chosen.Count: > 0 })" @onclick="Done">@(_picking?.Multiple == true ? L["Choose ({0})", _picking.Chosen.Count] : L["Choose"])</button>
 </div>
 
 @code {
   [CascadingParameter] public IDialogReference Dialog { get; set; } = default!;
   [Inject] private IStringLocalizerFactory Texts { get; set; } = default!;
+  [Inject] private ILookupService Lookups { get; set; } = default!;
 
   /// <summary>The caller's parameters (web JSON).</summary>
-  private sealed record Parameters(bool? Multiple, System.Text.Json.JsonElement? Accept, string? FolderId, bool? PublicOnly);
+  private sealed record Parameters(bool? Multiple, System.Text.Json.JsonElement? Accept, string? FolderId, bool? PublicOnly, bool? PreferPublic);
 
   private IStringLocalizer? _l;
   private IStringLocalizer L => _l ??= Texts.Create(typeof(StorageBrowser));
 
-  private FilePicking _picking = default!;
+  private FilePicking? _picking;
+  private bool _preferPublic;
+  private bool _ready; // the explorer reads its start folder once, when it is made
 
   private static string Separator => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar" ? "، " : ", ";
 
-  protected override void OnInitialized()
+  protected override async Task OnInitializedAsync()
   {
     var parameters = Dialog.GetParameters<Parameters>();
-    _picking = new FilePicking(parameters?.Multiple == true, FilePicking.AcceptList(parameters?.Accept), parameters?.PublicOnly == true,
-      Guid.TryParse(parameters?.FolderId, out var start) ? start : null)
+    _preferPublic = parameters?.PreferPublic == true;
+    Guid? first = Guid.TryParse(parameters?.FolderId, out var start) ? start : _preferPublic ? await PublicFolders.StartAsync(Lookups) : null;
+    _picking = new FilePicking(parameters?.Multiple == true, FilePicking.AcceptList(parameters?.Accept), parameters?.PublicOnly == true, first)
     {
       Changed = () => _ = InvokeAsync(StateHasChanged),
       Done = Done,
     };
+    _ready = true;
   }
 
   private void Done()
   {
-    var chosen = _picking.Chosen;
-    if (chosen.Count == 0) return;
+    if (_picking?.Chosen is not { Count: > 0 } chosen) return;
     Dialog.Close(new
     {
       ids = chosen.Select(c => c.File.Id.ToString()).ToArray(),

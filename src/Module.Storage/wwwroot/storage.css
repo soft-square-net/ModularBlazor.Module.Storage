@@ -91,6 +91,7 @@ body:has(.st-page--picker) .mud-window-layer.module-windows:has(> .mud-window:no
 .st-pick-meta { flex: none; font-size: .8rem; color: var(--mud-palette-text-secondary); }
 .st-pick-empty, .st-pick-hint, .st-pick-chosen { margin: 0; font-size: .85rem; color: var(--mud-palette-text-secondary); }
 .st-pick-error { margin: 0; color: var(--mud-palette-error); }
+.st-pick-private { display: block; white-space: normal; color: var(--mud-palette-text-primary); border-inline-start: 3px solid var(--mud-palette-warning); padding-inline-start: 8px; margin-block-start: 4px; }
 @media (max-width: 600px) { .st-pick-meta { display: none; } .st-pick-search { inline-size: 100%; } }
 
 /* Security dialog. */

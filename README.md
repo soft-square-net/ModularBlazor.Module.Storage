@@ -679,7 +679,7 @@ file's id and the snapshot: names change, the id does not.
 
 | Dialog | Parameters | Result |
 | --- | --- | --- |
-| `Module.Storage/pick-files` (provides `picker:asset`) | `{ multiple?, accept?: [".pdf", "image/*", "text/plain"] or "image/*,.pdf", folderId?, publicOnly? }` | `{ ids, items: [{ id, text, thumbnailUrl, url }], files: [{ id, name, size, contentType, version, folderId, publicUrl }] }` |
+| `Module.Storage/pick-files` (provides `picker:asset`) | `{ multiple?, accept?: [".pdf", "image/*", "text/plain"] or "image/*,.pdf", folderId?, publicOnly?, preferPublic? }` | `{ ids, items: [{ id, text, thumbnailUrl, url }], files: [{ id, name, size, contentType, version, folderId, publicUrl }] }` |
 | `Module.Storage/pick-folder` | `{ folderId?, rights?: "create" \| "read" }` (default `create`: the caller may add files) | `{ id, name, path: [{ id, name }], publicFolder }` |
 | `Module.Storage/save-file` | `{ name, text? or base64?, contentType?, folderId? }` (`text` is saved as UTF-8) | `{ id, name, size, contentType, version, folderId, replaced }` |
 
