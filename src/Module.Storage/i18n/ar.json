@@ -83,6 +83,7 @@
   "This folder is empty.": "هذا المجلد فارغ.",
   "Chosen: {0}": "المختار: {0}",
   "Choose": "اختيار",
+  "This file is private, so readers cannot see it and the page cannot be published with it. Choose one from a public folder, or upload it there.": "هذا الملف خاص، فلا يراه القراء ولا يمكن نشر الصفحة به. اختر ملفًا من مجلد عام، أو ارفعه إليه.",
   "Select a file and choose it, or double-click it.": "حدّد ملفًا ثم اختره، أو انقر عليه نقرًا مزدوجًا.",
   "Choose ({0})": "اختيار ({0})",
   "Not a file this asks for.": "ليس من الملفات المطلوبة هنا.",

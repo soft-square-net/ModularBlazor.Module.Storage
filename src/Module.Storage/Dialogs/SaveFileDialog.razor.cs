@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
 using Microsoft.Extensions.Localization;
 using soft.square.net.ModularBlazor.Abstractions;
+using soft.square.net.ModularBlazor.Abstractions.Lookups;
 using soft.square.net.WebApi.Modules.Storage.Client;
 
 namespace soft.square.net.Module.Storage.Dialogs;
@@ -12,15 +13,17 @@ public partial class SaveFileDialog : ComponentBase
     [CascadingParameter] public IDialogReference Dialog { get; set; } = default!;
     [Inject] private IHttpClientFactory HttpClients { get; set; } = default!;
     [Inject] private IStringLocalizerFactory Texts { get; set; } = default!;
+    [Inject] private ILookupService Lookups { get; set; } = default!;
 
     /// <summary>The caller's parameters (web JSON).</summary>
-    private sealed record Parameters(string? Name, string? Text, string? Base64, string? ContentType, string? FolderId);
+    private sealed record Parameters(string? Name, string? Text, string? Base64, string? ContentType, string? FolderId, bool? PreferPublic);
 
     private IStringLocalizer? _l;
     private IStringLocalizer L => _l ??= Texts.Create(typeof(StorageBrowser));
 
     private StorageBrowser? _browser;
     private Guid? _start;
+    private bool _ready; // the browser reads its start folder once, when it is made
     private FolderView? _folder;
     private byte[]? _bytes;
     private string? _contentType;
@@ -29,7 +32,7 @@ public partial class SaveFileDialog : ComponentBase
     private bool _busy;
     private string? _error;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         var parameters = Dialog.GetParameters<Parameters>();
         _start = Guid.TryParse(parameters?.FolderId, out var start) ? start : null;
@@ -37,6 +40,8 @@ public partial class SaveFileDialog : ComponentBase
         _contentType = string.IsNullOrWhiteSpace(parameters?.ContentType) ? null : parameters.ContentType.Trim();
         _name = SaveFile.Clean(parameters?.Name);
         if (_bytes is null) _error = L["There is nothing to save."];
+        if (_start is null && parameters?.PreferPublic == true) _start = await PublicFolders.StartAsync(Lookups);
+        _ready = true;
     }
 
     private string Name => SaveFile.Clean(_name);

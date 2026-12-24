@@ -4,12 +4,15 @@
   Dialog "Module.Storage/save-file" (see StorageDialogs.SaveFile): another module's file (a design, a report) saved into
   a folder the user chooses, under a name they may change. A name that is taken asks first, then saves a new version of
   that file. The module never touches the device: Storage uploads the bytes it was given.
-    parameters  { name, text? | base64?, contentType?, folderId? }
+    parameters  { name, text? | base64?, contentType?, folderId?, preferPublic? }
     result      { id, name, size, contentType, version, folderId, replaced }
 *@
 
 <div class="mud-dialog-content">
-  <StorageBrowser @ref="_browser" Start="_start" OnFile="FileClicked" OnFolder="FolderChanged" />
+  @if (_ready)
+  {
+    <StorageBrowser @ref="_browser" Start="_start" OnFile="FileClicked" OnFolder="FolderChanged" />
+  }
   <div class="st-save-name">
     <label for="st-save-name">@L["File name"]</label>
     <div class="mud-input-wrapper mud-input-wrapper--dense">
