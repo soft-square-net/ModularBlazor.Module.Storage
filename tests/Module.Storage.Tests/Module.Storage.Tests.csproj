@@ -11,6 +11,7 @@
   <!-- The client SDK the host provides to client modules. -->
   <ItemGroup>
     <PackageReference Include="soft.square.net.ModularBlazor.Abstractions" Version="$(ModularBlazorPlatformVersion)" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Authentication" Version="10.0.*" />
   </ItemGroup>
 
   <ItemGroup>
